@@ -5,11 +5,11 @@ The organisation's root repo. It holds:
 - `profile/README.md`: the text on the organisation page at github.com/evocaslab. GitHub shows it only while this repo
   is **public**.
 - Default community health files that every repo without its own copy inherits: `SECURITY.md`, `CONTRIBUTING.md`,
-  `SUPPORT.md`, issue forms (`.github/ISSUE_TEMPLATE/`: bug, feature; blank issues off) and the pull request template
+  `SUPPORT.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 3.0), issue forms (`.github/ISSUE_TEMPLATE/`: bug, feature; blank issues off) and the pull request template
   (`.github/pull_request_template.md`).
 
-This repo must stay public: making it private removes the profile page and the defaults. A code of conduct and
-`workflow-templates/` come when needed.
+This repo must stay public: making it private removes the profile page and the defaults. `workflow-templates/` come
+when needed.
 
 Keep it short and free of anything private: no repo names that are not public yet, no names of people or clients.
 
@@ -34,7 +34,8 @@ What this repo needs is declared in [needs.yaml](needs.yaml); the table below is
 
 ## License
 
-Documentation and text (every `*.md` file): CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`). Workflows and configuration: licensed
+Documentation and text (every `*.md` file): CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`), except `CODE_OF_CONDUCT.md`,
+adapted from the Contributor Covenant 3.0 under CC BY-SA 4.0 (`LICENSES/CC-BY-SA-4.0.txt`). Workflows and configuration: licensed
 under either of the Apache License 2.0 (`LICENSE-APACHE`) or the MIT license (`LICENSE-MIT`), at your option. The
 EvoCAS Lab name and logo are not licensed by these terms.
 
