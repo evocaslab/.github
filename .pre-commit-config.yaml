@@ -26,6 +26,12 @@ repos:
     hooks:
     -   id: gitleaks
 
+-   repo: https://github.com/zizmorcore/zizmor-pre-commit
+    # Audits the workflows and dependabot.yml (pins, permissions, dangerous triggers, template injection).
+    rev: v1.32.0
+    hooks:
+    -   id: zizmor
+
 -   repo: local
     # needs.yaml (HQ practices/needs-by-context.md); scripts/needs.py is vendored from HQ, byte-identical.
     hooks:
