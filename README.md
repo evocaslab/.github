@@ -4,16 +4,19 @@ The organisation's root repo. It holds:
 
 - `profile/README.md`: the text on the organisation page at github.com/evocaslab. GitHub shows it only while this repo
   is **public**.
-- Later, default community health files (`SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates) that every
-  repo without its own copy inherits, and starter workflows.
+- Default community health files that every repo without its own copy inherits: `SECURITY.md`, `CONTRIBUTING.md`,
+  `SUPPORT.md`, issue forms (`.github/ISSUE_TEMPLATE/`: bug, feature; blank issues off) and the pull request template
+  (`.github/pull_request_template.md`).
 
-This repo must stay public: making it private removes the profile page and the defaults. Defaults held now:
-`SECURITY.md` and `CONTRIBUTING.md`; a code of conduct and `workflow-templates/` come when needed.
+This repo must stay public: making it private removes the profile page and the defaults. A code of conduct and
+`workflow-templates/` come when needed.
 
 Keep it short and free of anything private: no repo names that are not public yet, no names of people or clients.
 
-Checks: `prek run --all-files` (whitespace, YAML, TOML, markdownlint, gitleaks, needs.yaml); the `gate` job runs the
-same on every push and pull request.
+Checks: `prek run --all-files` (whitespace, YAML, TOML, markdownlint, gitleaks, zizmor, needs.yaml); the `gate` job
+runs the same on every push and pull request
+([![check](https://github.com/evocaslab/.github/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/evocaslab/.github/actions/workflows/check.yml)).
+Dependabot keeps the action pins and hook revisions current (7-day cooldown).
 
 ## Needs
 
