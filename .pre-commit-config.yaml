@@ -16,7 +16,7 @@ repos:
 
 -   repo: https://github.com/igorshubovych/markdownlint-cli
     # Structural checks only; the rules are configured in .markdownlint.yaml.
-    rev: v0.50.0
+    rev: v0.50.1
     hooks:
     -   id: markdownlint
 
@@ -28,7 +28,7 @@ repos:
 
 -   repo: https://github.com/zizmorcore/zizmor-pre-commit
     # Audits the workflows and dependabot.yml (pins, permissions, dangerous triggers, template injection).
-    rev: v1.32.0
+    rev: v1.33.1
     hooks:
     -   id: zizmor
 
