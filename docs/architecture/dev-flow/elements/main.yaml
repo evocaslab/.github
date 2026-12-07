@@ -1,0 +1,6 @@
+id: main
+kind: component
+name: "main"
+tags: [tier]
+lane: Main
+description: "Direct pushes; the ruleset blocks force-pushes and deletion. GitHub shows these files on the organisation at once."

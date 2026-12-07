@@ -1,0 +1,4 @@
+id: t0--then--main
+from: t0
+to: main
+label: "push"

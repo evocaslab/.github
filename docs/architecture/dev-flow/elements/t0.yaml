@@ -1,0 +1,6 @@
+id: t0
+kind: component
+name: "T0 commit"
+tags: [tier]
+lane: Commit
+description: "prek pre-commit hooks (file checks, markdownlint, gitleaks, zizmor, needs). prek run --all-files must pass before a commit."
