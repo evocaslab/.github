@@ -14,3 +14,10 @@ copy. Read `README.md` for what it holds.
 - Pin every GitHub Action to a full commit SHA with the tag in a comment; the repo setting requires it.
 - Gate: `prek run --all-files` must pass before a commit (the `gate` CI job runs the same). Never skip or weaken a hook.
 - `main` takes direct pushes; its ruleset blocks force-pushes and deletion.
+
+## Development flow
+
+This repo follows the maintainer's `dev-flow.md` practice. What runs at each step today is the Atlas model
+`docs/architecture/dev-flow/`; update it in the commit that changes a step.
+
+- Conformance: dev-flow

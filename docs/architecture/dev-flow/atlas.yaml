@@ -1,0 +1,8 @@
+# The path of a change in this repo as an Atlas model, written by hand (practice: dev-flow.md).
+format: atlas/0
+workspace: dev-flow
+title: ".github dev flow: hooks, CI check, public main"
+sources:
+  - {repo: evocaslab/.github, path: ., model: docs/architecture/dev-flow/}
+imports: []
+exports: []

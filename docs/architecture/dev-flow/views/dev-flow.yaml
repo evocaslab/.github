@@ -1,0 +1,6 @@
+id: dev-flow
+title: ".github dev flow: hooks, CI check, public main"
+include: ["kind = component"]
+style: flow
+direction: LR
+legend: true

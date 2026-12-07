@@ -1,0 +1,6 @@
+id: t3
+kind: component
+name: "T3 CI on main"
+tags: [tier]
+lane: Land
+description: "Workflow check, job gate: the same hooks on every push to main and every pull request."
