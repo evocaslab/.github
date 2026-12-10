@@ -2,3 +2,4 @@
 .claude/*
 !.claude/settings.json
 .worktrees/
+__pycache__/

@@ -44,7 +44,7 @@ repos:
     hooks:
     -   id: profile-test
         name: profile generator tests
-        entry: uv run --script scripts/test_org_profile.py
+        entry: env PYTHONDONTWRITEBYTECODE=1 uv run --script scripts/test_org_profile.py
         language: system
         pass_filenames: false
         files: ^scripts/(test_)?org_profile\.py$
