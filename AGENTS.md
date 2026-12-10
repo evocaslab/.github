@@ -16,9 +16,8 @@ copy. Read `README.md` for what it holds.
 - `main` takes a change by a pull request with the required `gate` check; its ruleset blocks force-pushes and
   deletion.
 - In `profile/README.md`, the text between the `projects:` markers is generated (`scripts/org_profile.py` from the
-  public `tools.json` of docs.evocaslab.com); change the source, not the block. `profile.yml` is the one exception to
-  the pull request: it fast-forwards `main` to its own commit, only for that block and only after the `gate` check
-  passed on that commit.
+  public `tools.json` of docs.evocaslab.com); change the source, not the block. `profile.yml` only pushes the branch
+  `bot/profile-readme`; it lands by a pull request like any other change.
 
 ## Development flow
 

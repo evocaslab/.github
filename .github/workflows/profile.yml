@@ -1,7 +1,7 @@
-# Keeps the generated block of profile/README.md current from https://docs.evocaslab.com/tools.json, every six hours and
-# by hand. It commits only when the text changed. The ruleset on `main` needs a passing `gate` check on the commit, so
-# the commit goes to a bot branch first, `check.yml` runs on it, and only a green run lets `main` fast-forward to that
-# same commit. The repository's own token is enough: no secret, no change to repository settings.
+# Regenerates the marked block of profile/README.md from https://docs.evocaslab.com/tools.json, every six hours and by
+# hand, and pushes a change to the branch bot/profile-readme. It does not touch `main`: the ruleset there does not
+# accept the check a workflow can start for itself, and Actions may not open pull requests here. The run summary gives
+# the command that opens the pull request. The repository's own token is enough: no secret, no settings change.
 name: profile
 
 on:
@@ -21,9 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # push the bot branch and fast-forward main
-      actions: write # start check.yml on the bot branch (a push by this token starts no workflow)
-      checks: read # watch that run
+      contents: write # push the bot branch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,33 +31,22 @@ jobs:
           enable-cache: false
       - name: Generate the profile block
         run: uv run --script scripts/org_profile.py
-      - name: Land the change through the gate
+      - name: Push the change to the bot branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet -- profile/README.md; then
+            echo "The generated list is current." >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "profile: update the generated tool list" -- profile/README.md
-          sha="$(git rev-parse HEAD)"
           gh auth setup-git
           git push --force origin HEAD:refs/heads/bot/profile-readme
-          gh workflow run check.yml --ref bot/profile-readme
-          run=""
-          for _ in $(seq 30); do
-            run="$(gh run list --workflow check.yml --commit "$sha" --event workflow_dispatch \
-              --json databaseId --jq '.[0].databaseId // empty')"
-            [ -n "$run" ] && break
-            sleep 2
-          done
-          [ -n "$run" ] || { echo "the gate run did not start" >&2; exit 1; }
-          gh run watch "$run" --exit-status --interval 10
-          # The ruleset can see the finished check a little later than the run does.
-          for try in 1 2 3 4 5 6; do
-            git push origin HEAD:refs/heads/main && break
-            [ "$try" -lt 6 ] || exit 1
-            sleep 20
-          done
-          git push origin --delete bot/profile-readme
+          {
+            echo "The generated list changed. Open the pull request:"
+            echo
+            echo "    gh pr create -R $GITHUB_REPOSITORY --head bot/profile-readme --fill"
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo "::notice::profile/README.md changed; open a pull request from bot/profile-readme"
