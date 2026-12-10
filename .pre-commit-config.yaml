@@ -42,6 +42,12 @@ repos:
 -   repo: local
     # needs.yaml (HQ practices/needs-by-context.md); scripts/needs.py is vendored from HQ, byte-identical.
     hooks:
+    -   id: profile-test
+        name: profile generator tests
+        entry: env PYTHONDONTWRITEBYTECODE=1 uv run --script scripts/test_org_profile.py
+        language: system
+        pass_filenames: false
+        files: ^scripts/(test_)?org_profile\.py$
     -   id: needs-lint
         name: needs.yaml is valid
         entry: uv run --script scripts/needs.py lint

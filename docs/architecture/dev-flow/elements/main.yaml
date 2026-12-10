@@ -3,4 +3,4 @@ kind: component
 name: "main"
 tags: [tier]
 lane: Main
-description: "Direct pushes; the ruleset blocks force-pushes and deletion. GitHub shows these files on the organisation at once."
+description: "Changes arrive by a pull request with the gate check; profile.yml alone fast-forwards its own commit (the generated profile list) after the same check. The ruleset blocks force-pushes and deletion. GitHub shows these files on the organisation at once."

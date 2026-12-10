@@ -1,0 +1,60 @@
+# Keeps the generated block of profile/README.md current from https://docs.evocaslab.com/tools.json, every six hours and
+# by hand. It commits only when the text changed. The ruleset on `main` needs a passing `gate` check on the commit, so
+# the commit goes to a bot branch first, `check.yml` runs on it, and only a green run lets `main` fast-forward to that
+# same commit. The repository's own token is enough: no secret, no change to repository settings.
+name: profile
+
+on:
+  schedule:
+    - cron: "43 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: profile
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the bot branch and fast-forward main
+      actions: write # start check.yml on the bot branch (a push by this token starts no workflow)
+      checks: read # watch that run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Generate the profile block
+        run: uv run --script scripts/org_profile.py
+      - name: Land the change through the gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- profile/README.md; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "profile: update the generated tool list" -- profile/README.md
+          sha="$(git rev-parse HEAD)"
+          gh auth setup-git
+          git push --force origin HEAD:refs/heads/bot/profile-readme
+          gh workflow run check.yml --ref bot/profile-readme
+          run=""
+          for _ in $(seq 30); do
+            run="$(gh run list --workflow check.yml --commit "$sha" --event workflow_dispatch \
+              --json databaseId --jq '.[0].databaseId // empty')"
+            [ -n "$run" ] && break
+            sleep 2
+          done
+          [ -n "$run" ] || { echo "the gate run did not start" >&2; exit 1; }
+          gh run watch "$run" --exit-status --interval 10
+          git push origin HEAD:refs/heads/main
+          git push origin --delete bot/profile-readme

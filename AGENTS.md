@@ -15,6 +15,10 @@ copy. Read `README.md` for what it holds.
 - Gate: `prek run --all-files` must pass before a commit (the `gate` CI job runs the same). Never skip or weaken a hook.
 - `main` takes a change by a pull request with the required `gate` check; its ruleset blocks force-pushes and
   deletion.
+- In `profile/README.md`, the text between the `projects:` markers is generated (`scripts/org_profile.py` from the
+  public `tools.json` of docs.evocaslab.com); change the source, not the block. `profile.yml` is the one exception to
+  the pull request: it fast-forwards `main` to its own commit, only for that block and only after the `gate` check
+  passed on that commit.
 
 ## Development flow
 

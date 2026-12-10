@@ -3,7 +3,9 @@
 The organisation's root repo. It holds:
 
 - `profile/README.md`: the text on the organisation page at github.com/evocaslab. GitHub shows it only while this repo
-  is **public**.
+  is **public**. The tool list between its `projects:` markers is generated from
+  [docs.evocaslab.com](https://docs.evocaslab.com/) by `.github/workflows/profile.yml`, every six hours and by hand
+  (`gh workflow run profile.yml`).
 - Default community health files that every repo without its own copy inherits: `SECURITY.md`, `CONTRIBUTING.md`,
   `SUPPORT.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 3.0), issue forms (`.github/ISSUE_TEMPLATE/`: bug, feature; blank issues off) and the pull request template
   (`.github/pull_request_template.md`).
