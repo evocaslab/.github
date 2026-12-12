@@ -14,8 +14,10 @@ together as small tools and apps: checks without a model, documents from specs, 
 
 ### Pinned
 
+- **[tierline](https://github.com/evocaslab/tierline)**: Check a repo's development flow offline: gate tiers, time budgets and wiring. [Docs](https://docs.evocaslab.com/tierline/).
 - **[dossier](https://github.com/evocaslab/dossier)**: Check a repo's dossier: purpose, reasoning, design, contract, trust, help and agent files, by kind. No LLM.
 - **[ui](https://github.com/evocaslab/ui)**: Accessible Vue 3 components, with or without Vuetify. [Docs](https://docs.evocaslab.com/ui/).
+- **[ommascore](https://github.com/evocaslab/ommascore)**: OmmaScore is a checking score: an open standard for quality assurance.
 
 ### Standalone tools
 
@@ -30,11 +32,9 @@ together as small tools and apps: checks without a model, documents from specs, 
 ### Checkers
 
 - **[public-ready](https://github.com/evocaslab/public-ready)**: Checks whether a repo is ready to go public (licence, runners, e-mails, private names and more). [Docs](https://docs.evocaslab.com/public-ready/).
-- **[tierline](https://github.com/evocaslab/tierline)**: Check a repo's development flow offline: gate tiers, time budgets and wiring. [Docs](https://docs.evocaslab.com/tierline/).
 - **[needs](https://github.com/evocaslab/needs)**: Checks a machine against a repo's needs.yaml, lints it, renders its README table and compares CI.
 - **[pre-commit-just](https://github.com/evocaslab/pre-commit-just)**: A pre-commit and prek hook that formats justfiles and \*.just modules with just --fmt.
 - **[svgward](https://github.com/evocaslab/svgward)**: Checks and sanitises SVG files against an allowlist, so uploaded or embedded images cannot run scripts.
-- **[ommascore](https://github.com/evocaslab/ommascore)**: OmmaScore is a checking score: an open standard for quality assurance.
 
 ### Libraries
 
@@ -46,11 +46,11 @@ together as small tools and apps: checks without a model, documents from specs, 
 
 ### Latest releases
 
-- 2026-12-10: [tierline v0.1.2](https://github.com/evocaslab/tierline/releases/tag/v0.1.2)
-- 2026-12-10: [tgferry v0.2.26](https://github.com/evocaslab/tgferry/releases/tag/v0.2.26)
-- 2026-12-10: [auth v0.8.1](https://github.com/evocaslab/auth/releases/tag/v0.8.1)
-- 2026-12-09: [ommascore v0.1.1](https://github.com/evocaslab/ommascore/releases/tag/v0.1.1)
-- 2026-11-30: [anchor v0.2.0](https://github.com/evocaslab/anchor/releases/tag/v0.2.0)
+- 2026-12-11: [machine-stress v0.1.0](https://github.com/evocaslab/machine-stress/releases/tag/v0.1.0)
+- 2026-12-11: [keel v0.6.0](https://github.com/evocaslab/keel/releases/tag/v0.6.0)
+- 2026-12-11: [tierline v0.2.0](https://github.com/evocaslab/tierline/releases/tag/v0.2.0)
+- 2026-12-10: [tgferry v0.2.28](https://github.com/evocaslab/tgferry/releases/tag/v0.2.28)
+- 2026-12-10: [auth v0.9.0](https://github.com/evocaslab/auth/releases/tag/v0.9.0)
 
 <!-- projects:end -->
 
