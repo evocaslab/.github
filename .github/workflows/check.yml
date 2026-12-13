@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # uv runs the needs-lint and needs-render hooks (scripts/needs.py).
+      # uv runs the profile-test hook (scripts/test_org_profile.py).
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: prek
         run: pipx run prek==0.5.10 run --all-files --show-diff-on-failure
