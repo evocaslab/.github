@@ -24,7 +24,7 @@ copy. Read `README.md` for what it holds.
 This repo follows the maintainer's `practices/dev-flow.md`. What runs at each step today is the Atlas model
 `docs/architecture/dev-flow/`; update it in the commit that changes a step.
 
-- T0 commit: the prek commit hooks. T1 push: `prek run --all-files`, advisory. T2 landing: a pull request with the
+- T0 commit: the `prek` commit hooks. T1 push: `prek run --all-files`, advisory. T2 landing: a pull request with the
   required check `gate`. T3 after merge: `check.yml` on `main`. T4 nightly: `nightly.yml`,
   daily at 03:17 UTC and by hand (the hooks on all files, and a secret scan of the whole history). A red T3 or T4 blocks
   a deploy and a release tag, never a landing.
@@ -33,3 +33,6 @@ This repo follows the maintainer's `practices/dev-flow.md`. What runs at each st
 - WIP is committed and pushed to the work branch too. An unlanded or WIP branch merges `origin/main` first, then
   continues, and lands only by the dev flow.
 - Conformance: dev-flow
+
+- Changelog: a user-visible change names itself with a `changelog:` line in its commit message
+  (`changelog: none` for an internal change).
