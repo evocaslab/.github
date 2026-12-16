@@ -31,6 +31,12 @@ on:
         description: Version of the `ziglang` wheel that cargo-zigbuild links with.
         type: string
         default: "0.14.1"
+      binstall-check:
+        description: >-
+          After the release, install the package with `cargo binstall` (no compiling) and run `<bin> --version`;
+          needs the crate on crates.io, so use it for a published CLI.
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -141,3 +147,26 @@ jobs:
           else
             gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
           fi
+
+  binstall-check:
+    # Proves the release installs without compiling: only the prebuilt archive strategies are allowed.
+    needs: github-release
+    if: inputs.binstall-check
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BIN: ${{ inputs.bin }}
+      PACKAGE: ${{ inputs.package }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-binstall
+      - name: Install the released version and run it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cargo binstall --disable-strategies compile,quick-install --no-confirm "${PACKAGE}@${TAG#v}"
+          "$BIN" --version

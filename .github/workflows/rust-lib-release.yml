@@ -1,0 +1,130 @@
+# Reusable workflow: release a Rust library crate from a pushed tag: check that the tag equals the Cargo version and is
+# on main, run fmt, clippy and the tests, create the GitHub release with generated notes and publish to crates.io with
+# trusted publishing (OIDC). The publish job runs only when the input `publish` is true or the caller's repository
+# variable PUBLISH_CRATES is `true`; otherwise it is skipped. The very first release of a crate needs a token (a
+# trusted publisher can only be added to an existing crate): pass the secret CARGO_REGISTRY_TOKEN, then delete it.
+# Call it from a short `release.yml` of the crate repo (README of this repo, "Release kit").
+# `runs-on` is an input: a hosted runner needs paid minutes, so a repo on a zero budget passes its own runner label.
+# Actions are pinned by full commit SHA (the tag in the comment); each job gets only the permissions it uses;
+# no build cache, so nothing poisoned reaches a release.
+name: rust-lib-release
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Cargo package to publish (`-p`), for example `evocaslab-keel`.
+        type: string
+        required: true
+      runs-on:
+        description: Runner label; the hosted runner unless the caller passes its own.
+        type: string
+        default: ubuntu-latest
+      publish:
+        description: Publish to crates.io; when false, the repository variable PUBLISH_CRATES=true does the same.
+        type: boolean
+        default: false
+      environment:
+        description: Name of the GitHub environment that the crates.io trusted publisher names.
+        type: string
+        default: crates-io
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        description: Token for the first release only; leave unset once trusted publishing is configured.
+        required: false
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    # The gate for the tag: tag equals the package version, the tagged commit is on main, fmt, clippy, tests.
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - name: Tag equals the Cargo version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          id="$(cargo pkgid -p "$PACKAGE")"
+          version="${id##*[#@]}"
+          if [ "$REF_TYPE" != "tag" ] || [ "v${version}" != "$TAG" ]; then
+            echo "${REF_TYPE} ${TAG} is not the tag of ${PACKAGE} version ${version}" >&2
+            exit 1
+          fi
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  github-release:
+    needs: verify
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+    steps:
+      - name: Create the release if it does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
+
+  publish:
+    needs: verify
+    if: inputs.publish || vars.PUBLISH_CRATES == 'true'
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write # OIDC token for crates.io trusted publishing
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Is this version already on crates.io?
+        id: registry
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -A "${GITHUB_REPOSITORY} release workflow" \
+            "https://crates.io/api/v1/crates/${PACKAGE}/${TAG#v}")"
+          case "$code" in
+            200) echo "publish=false" >>"$GITHUB_OUTPUT" ;;
+            404) echo "publish=true" >>"$GITHUB_OUTPUT" ;;
+            *) echo "crates.io answered ${code}" >&2; exit 1 ;;
+          esac
+      - name: Which token
+        id: token
+        env:
+          SECRET: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -n "$SECRET" ]; then echo "use_secret=true" >>"$GITHUB_OUTPUT"; else echo "use_secret=false" >>"$GITHUB_OUTPUT"; fi
+      - name: Trusted publishing token
+        if: steps.registry.outputs.publish == 'true' && steps.token.outputs.use_secret == 'false'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish
+        if: steps.registry.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked -p "$PACKAGE"
