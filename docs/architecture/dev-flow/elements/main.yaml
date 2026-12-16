@@ -3,4 +3,4 @@ kind: component
 name: "main"
 tags: [tier]
 lane: Main
-description: "Changes arrive by a pull request with the gate check; the ruleset blocks force-pushes and deletion. GitHub shows these files on the organisation at once. The reusable release workflows (rust-cli-release.yml, python-cli-release.yml, rust-lib-release.yml, npm-release.yml) run only when a tool repo calls them from a tag."
+description: "Changes arrive by a pull request with the gate check; the ruleset blocks force-pushes and deletion. GitHub shows these files on the organisation at once. The reusable release workflows (rust-cli-release.yml, python-cli-release.yml, rust-lib-release.yml, npm-release.yml) run only when a tool repo calls them from a tag, and each first checks that the tag equals the package version and is on main."
