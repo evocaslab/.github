@@ -25,6 +25,10 @@ on:
         description: Name of the GitHub environment that the trusted publisher names; empty means the registry name.
         type: string
         default: ""
+      attest:
+        description: Create build-provenance attestations; private repos need GitHub Enterprise for them, so pass false.
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -43,6 +47,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
       - name: The registry is pypi or testpypi
         run: |
           case "$REGISTRY" in
@@ -54,8 +61,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           TAG: ${{ github.ref_name }}
         run: |
-          version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' \
-            "${PACKAGE_DIR}/pyproject.toml")"
+          version="$(uv version --short --project "$PACKAGE_DIR")"
           if [ "$REF_TYPE" != "tag" ] || [ "v${version}" != "$TAG" ]; then
             echo "${REF_TYPE} ${TAG} is not the tag of pyproject version ${version}" >&2
             exit 1
@@ -89,6 +95,7 @@ jobs:
   attest:
     # SHA256SUMS over every artifact and a build-provenance attestation for each (`gh attestation verify`).
     needs: build
+    if: inputs.attest
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
@@ -115,7 +122,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: attest
+    needs: [build, attest]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     environment: ${{ inputs.environment || inputs.registry }}
@@ -136,6 +144,7 @@ jobs:
 
   github-release:
     needs: [attest, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:

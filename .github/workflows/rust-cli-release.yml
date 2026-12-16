@@ -37,12 +37,45 @@ on:
           needs the crate on crates.io, so use it for a published CLI.
         type: boolean
         default: false
+      attest:
+        description: Create build-provenance attestations; private repos need GitHub Enterprise for them, so pass false.
+        type: boolean
+        default: true
 
 permissions: {}
 
 jobs:
+  verify:
+    # The gate for the tag: it is a tag, equals the package version, and the tagged commit is on main.
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - name: Tag equals the Cargo version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          id="$(cargo pkgid -p "$PACKAGE")"
+          version="${id##*[#@]}"
+          if [ "$REF_TYPE" != "tag" ] || [ "v${version}" != "$TAG" ]; then
+            echo "${REF_TYPE} ${TAG} is not the tag of ${PACKAGE} version ${version}" >&2
+            exit 1
+          fi
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
   build:
     name: build (${{ matrix.target }})
+    needs: verify
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 45
     permissions:
@@ -78,7 +111,8 @@ jobs:
       - name: Archive
         run: |
           version="${GITHUB_REF_NAME#v}"
-          name="${BIN}-${version}-${TARGET}"
+          # cargo-binstall's default template: <package>-<target>-v<version>.<ext>, binary inside a folder of that name.
+          name="${PACKAGE}-${TARGET}-v${version}"
           ext=""; case "$TARGET" in *windows*) ext=".exe" ;; esac
           mkdir -p "stage/${name}" dist
           cp "target/${TARGET}/release/${BIN}${ext}" "stage/${name}/"
@@ -99,6 +133,7 @@ jobs:
   attest:
     # SHA256SUMS over every archive and a build-provenance attestation for each (`gh attestation verify`).
     needs: build
+    if: inputs.attest
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
@@ -126,7 +161,8 @@ jobs:
           if-no-files-found: error
 
   github-release:
-    needs: attest
+    needs: [build, attest]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:

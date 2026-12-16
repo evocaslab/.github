@@ -22,9 +22,9 @@ on:
         type: string
         default: "."
       environment:
-        description: Name of the GitHub environment that the trusted publisher names; empty means none.
+        description: Name of the GitHub environment that the trusted publisher names.
         type: string
-        default: ""
+        default: npm
 
 permissions: {}
 
@@ -71,8 +71,9 @@ jobs:
           if-no-files-found: error
 
   publish:
+    # Always a GitHub-hosted runner: npm trusted publishing does not work from a self-hosted one.
     needs: build
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ${{ inputs.environment }}
     permissions:
@@ -88,8 +89,30 @@ jobs:
         with:
           name: dist
           path: dist
-      - name: Publish the tarball with provenance
-        run: npm publish ./dist/*.tgz --provenance --access public
+      - name: npm is new enough for trusted publishing (11.5.1 or newer)
+        run: |
+          have="$(npm --version)"
+          if [ "$(printf '%s\n11.5.1\n' "$have" | sort -V | head -n 1)" != "11.5.1" ]; then
+            echo "npm ${have} is older than 11.5.1: use a newer node-version" >&2
+            exit 1
+          fi
+          echo "npm ${have}"
+      - name: Publish the tarball, unless this version is already on npm
+        env:
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+        run: |
+          tarball="$(ls dist/*.tgz)"
+          manifest="$(tar -xOzf "$tarball" package/package.json)"
+          name="$(printf '%s' "$manifest" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).name')"
+          version="$(printf '%s' "$manifest" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')"
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            echo "${name}@${version} is already on npm: skipped"
+            exit 0
+          fi
+          flags=(--access public)
+          # Provenance is only available for public repos.
+          if [ "$PRIVATE_REPO" = "false" ]; then flags+=(--provenance); fi
+          npm publish "$tarball" "${flags[@]}"
 
   github-release:
     needs: publish

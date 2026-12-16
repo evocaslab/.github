@@ -30,14 +30,31 @@ without hosted minutes passes its own runner label.
 
 | Workflow | For | Main inputs |
 | --- | --- | --- |
-| `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check` |
-| `python-cli-release.yml` | Python package: `uv build`, attestations, PyPI or TestPyPI | `package-dir`, `registry`, `environment` |
+| `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest` |
+| `python-cli-release.yml` | Python package: `uv build`, attestations, PyPI or TestPyPI | `package-dir`, `registry`, `environment`, `attest` |
 | `rust-lib-release.yml` | Rust library: checks, GitHub release, crates.io | `package`, `publish`, `environment` |
 | `npm-release.yml` | npm package: build, pack, publish with provenance | `node-version`, `package-dir`, `environment` |
 
 Each caller is a short `.github/workflows/release.yml` in the tool repo. It starts on a `v*` tag and grants the
 permissions the called jobs ask for. The examples use `@main`; after this lands, pin the full commit SHA of this repo
 (`@<sha> # main`). The trusted publisher on the registry names the caller's file name.
+
+Notes:
+
+- Protect the environments `pypi`, `testpypi`, `crates-io` and `npm` of the tool repo: deployment tags `v*`, and
+  optional required reviewers. The trusted publisher names the same environment.
+- Attestations need a public repo (a private one needs GitHub Enterprise): pass `attest: false` there; the release then
+  has no attestations.
+- `rust-cli-release.yml` names each archive `<package>-<target>-v<version>.tar.gz` (`.zip` for Windows) with the binary
+  `<bin>` inside a folder of the same name, which is cargo-binstall's default layout. If your names differ, set
+  `[package.metadata.binstall] pkg-url` and `bin-dir` in `Cargo.toml`.
+- `binstall-check: true` installs the version with `cargo binstall` after the release, so that version must already be
+  on crates.io: publish the crate first.
+- `npm-release.yml` publishes from a GitHub-hosted runner always (trusted publishing needs it) and adds provenance only
+  for a public repo; a version already on npm is skipped.
+- Known limits: one unique runner label (a label shared by several runners may run jobs on different machines);
+  `rust-cli-release.yml` installs `ziglang` with `pip --user`, which fails on a Python marked externally managed
+  (PEP 668).
 
 ```yaml
 name: release
