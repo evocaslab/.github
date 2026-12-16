@@ -1,0 +1,208 @@
+# Reusable workflow: release a Rust CLI from a pushed tag as per-target binary archives on the GitHub release, with
+# SHA256SUMS and build-provenance attestations, so `cargo binstall` installs it without compiling.
+# Call it from a short `release.yml` of the tool repo (README of this repo, "Release kit").
+# Every target is cross-built on Linux (cargo-zigbuild for Linux and macOS, cargo-xwin for Windows MSVC): no paid
+# macOS or Windows minutes. `runs-on` is an input, so a private repo passes its own runner label.
+# Actions are pinned by full commit SHA (the tag in the comment); each job gets only the permissions it uses.
+name: rust-cli-release
+
+on:
+  workflow_call:
+    inputs:
+      bin:
+        description: Name of the binary (the `[[bin]]` name, for example `tierline`).
+        type: string
+        required: true
+      package:
+        description: Cargo package that holds the binary (`-p`), for example `evocaslab-tierline`.
+        type: string
+        required: true
+      targets:
+        description: JSON array of Rust target triples to build.
+        type: string
+        default: >-
+          ["x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu","x86_64-unknown-linux-musl",
+          "aarch64-unknown-linux-musl","x86_64-apple-darwin","aarch64-apple-darwin","x86_64-pc-windows-msvc"]
+      runs-on:
+        description: Runner label; the hosted runner unless the caller passes its own.
+        type: string
+        default: ubuntu-latest
+      zig-version:
+        description: Version of the `ziglang` wheel that cargo-zigbuild links with.
+        type: string
+        default: "0.14.1"
+      binstall-check:
+        description: >-
+          After the release, install the package with `cargo binstall` (no compiling) and run `<bin> --version`;
+          needs the crate on crates.io, so use it for a published CLI.
+        type: boolean
+        default: false
+      attest:
+        description: Create build-provenance attestations; private repos need GitHub Enterprise for them, so pass false.
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  verify:
+    # The gate for the tag: it is a tag, equals the package version, and the tagged commit is on main.
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - name: Tag equals the Cargo version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          id="$(cargo pkgid -p "$PACKAGE")"
+          version="${id##*[#@]}"
+          if [ "$REF_TYPE" != "tag" ] || [ "v${version}" != "$TAG" ]; then
+            echo "${REF_TYPE} ${TAG} is not the tag of ${PACKAGE} version ${version}" >&2
+            exit 1
+          fi
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+  build:
+    name: build (${{ matrix.target }})
+    needs: verify
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.targets) }}
+    env:
+      BIN: ${{ inputs.bin }}
+      PACKAGE: ${{ inputs.package }}
+      TARGET: ${{ matrix.target }}
+      ZIG_VERSION: ${{ inputs.zig-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add "$TARGET"
+      # No build cache: a cache a release job could write is a poisoning path into the published artifacts.
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-zigbuild,cargo-xwin
+      - name: Build
+        run: |
+          case "$TARGET" in
+            *-pc-windows-msvc)
+              cargo xwin build --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$BIN" ;;
+            *)
+              python3 -m pip install --quiet --user "ziglang==${ZIG_VERSION}"
+              export PATH="$HOME/.local/bin:$PATH"
+              cargo zigbuild --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$BIN" ;;
+          esac
+      - name: Archive
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # cargo-binstall's default template: <package>-<target>-v<version>.<ext>, binary inside a folder of that name.
+          name="${PACKAGE}-${TARGET}-v${version}"
+          ext=""; case "$TARGET" in *windows*) ext=".exe" ;; esac
+          mkdir -p "stage/${name}" dist
+          cp "target/${TARGET}/release/${BIN}${ext}" "stage/${name}/"
+          for f in README.md LICENSE LICENSE-MIT LICENSE-APACHE; do
+            if [ -f "$f" ]; then cp "$f" "stage/${name}/"; fi
+          done
+          if [ -n "$ext" ]; then
+            (cd stage && zip -qr "../dist/${name}.zip" "${name}")
+          else
+            tar -C stage -czf "dist/${name}.tar.gz" "${name}"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-${{ matrix.target }}
+          path: dist
+          if-no-files-found: error
+
+  attest:
+    # SHA256SUMS over every archive and a build-provenance attestation for each (`gh attestation verify`).
+    needs: build
+    if: inputs.attest
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # sign the attestation with the workflow's OIDC identity
+      attestations: write # store it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*
+          merge-multiple: true
+          path: dist
+      - name: SHA256SUMS
+        working-directory: dist
+        run: sha256sum -- * | tee ../SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*
+            SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-checksums
+          path: SHA256SUMS
+          if-no-files-found: error
+
+  github-release:
+    needs: [build, attest]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release and upload its files
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*
+          merge-multiple: true
+          path: dist
+      - name: Create the release, or add the files to an existing one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+          fi
+
+  binstall-check:
+    # Proves the release installs without compiling: only the prebuilt archive strategies are allowed.
+    needs: github-release
+    if: inputs.binstall-check
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BIN: ${{ inputs.bin }}
+      PACKAGE: ${{ inputs.package }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-binstall
+      - name: Install the released version and run it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cargo binstall --disable-strategies compile,quick-install --no-confirm "${PACKAGE}@${TAG#v}"
+          "$BIN" --version
