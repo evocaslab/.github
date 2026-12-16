@@ -104,8 +104,10 @@ jobs:
             *-pc-windows-msvc)
               cargo xwin build --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$BIN" ;;
             *)
-              python3 -m pip install --quiet --user "ziglang==${ZIG_VERSION}"
-              export PATH="$HOME/.local/bin:$PATH"
+              # A venv: a system Python marked externally managed (PEP 668) refuses `pip install --user`.
+              python3 -m venv "$RUNNER_TEMP/zig"
+              "$RUNNER_TEMP/zig/bin/pip" install --quiet "ziglang==${ZIG_VERSION}"
+              export PATH="$RUNNER_TEMP/zig/bin:$PATH"
               cargo zigbuild --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$BIN" ;;
           esac
       - name: Archive
@@ -179,6 +181,12 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A caller may already have released other files (wheels) with their SHA256SUMS: keep those lines.
+            if [ -f dist/SHA256SUMS ] &&
+              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir old; then
+              awk '!seen[$2]++' dist/SHA256SUMS old/SHA256SUMS > SHA256SUMS.merged
+              mv SHA256SUMS.merged dist/SHA256SUMS
+            fi
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
@@ -187,7 +195,8 @@ jobs:
   binstall-check:
     # Proves the release installs without compiling: only the prebuilt archive strategies are allowed.
     needs: github-release
-    if: inputs.binstall-check
+    # `!cancelled()`: a skipped `attest` further up would otherwise skip this job too.
+    if: ${{ !cancelled() && inputs.binstall-check && needs.github-release.result == 'success' }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
