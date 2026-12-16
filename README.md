@@ -52,9 +52,12 @@ Notes:
   on crates.io: publish the crate first.
 - `npm-release.yml` publishes from a GitHub-hosted runner always (trusted publishing needs it) and adds provenance only
   for a public repo; a version already on npm is skipped.
-- Known limits: one unique runner label (a label shared by several runners may run jobs on different machines);
-  `rust-cli-release.yml` installs `ziglang` with `pip --user`, which fails on a Python marked externally managed
-  (PEP 668).
+- A repo whose own `release.yml` already makes the GitHub release (wheels, crates) adds a job that `needs` that job and
+  calls `rust-cli-release.yml`: the archives are added to the release, and its `SHA256SUMS` keeps the earlier lines.
+  The merged `SHA256SUMS` itself has no attestation; each archive has one.
+- Known limits: one unique runner label (a label shared by several runners may run jobs on different machines). PyPI
+  [does not support a reusable workflow as a trusted publisher](https://docs.pypi.org/trusted-publishers/troubleshooting/),
+  so the publish step of `python-cli-release.yml` is unproven: try it on TestPyPI first.
 
 ```yaml
 name: release
