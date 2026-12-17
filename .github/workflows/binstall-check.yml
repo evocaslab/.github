@@ -1,0 +1,52 @@
+# Release kit, Rust CLI: proof that `cargo binstall` fetches the released binary and does not compile it.
+# Called after the crate is on crates.io and the GitHub release exists. Compile and third-party fallbacks are off
+# (`--disable-strategies compile,quick-install`), so a missing or misnamed archive fails the job. Only after a green
+# run may a README name `cargo binstall`.
+name: binstall-check
+
+on:
+  workflow_call:
+    inputs:
+      crate:
+        description: Crate name on crates.io (for example `evocaslab-tierline`).
+        type: string
+        required: true
+      binary:
+        description: Name of the installed binary; it runs with `--version`.
+        type: string
+        required: true
+      version:
+        description: Version to install, without the `v`.
+        type: string
+        required: true
+      runner:
+        description: Runner label.
+        type: string
+        default: ubuntu-latest
+
+permissions: {}
+
+jobs:
+  binstall:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-binstall
+      - name: Install the released binary, without compiling
+        env:
+          CRATE: ${{ inputs.crate }}
+          VERSION: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo binstall --no-confirm --disable-strategies compile,quick-install --version "$VERSION" "$CRATE"
+      - name: Run it
+        env:
+          BINARY: ${{ inputs.binary }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          out="$("$BINARY" --version)"
+          echo "$out"
+          case "$out" in *"$VERSION"*) ;; *) echo "version mismatch: wanted $VERSION" >&2; exit 1 ;; esac

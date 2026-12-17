@@ -1,0 +1,119 @@
+# Release kit, Rust CLI: per-target binary archives with SHA256SUMS and build-provenance attestations.
+# Called from a repo's release.yml (`uses: evocaslab/.github/.github/workflows/rust-cli-binaries.yml@<sha>`), after its
+# own verify job. It builds every target on one Linux runner (cargo-zigbuild for Linux and macOS, cargo-xwin for
+# Windows MSVC), so no paid macOS or Windows minutes are used. It uploads the artifacts `binaries-<target>` and
+# `binaries-checksums`; the caller's release job attaches them to the GitHub release.
+# Archive names match what `cargo binstall` looks for once the crate says so in `[package.metadata.binstall]`
+# (docs/release-kit.md): `<bin>-<target>-v<version>.tar.gz`, `.zip` for Windows, the binary at the archive root.
+name: rust-cli-binaries
+
+on:
+  workflow_call:
+    inputs:
+      binary:
+        description: Name of the binary (`[[bin]] name`), also the archive prefix.
+        type: string
+        required: true
+      package:
+        description: Cargo package that holds the binary (`cargo build -p`).
+        type: string
+        required: true
+      targets:
+        description: JSON array of Rust target triples.
+        type: string
+        default: >-
+          ["x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu","x86_64-unknown-linux-musl",
+          "aarch64-unknown-linux-musl","x86_64-apple-darwin","aarch64-apple-darwin","x86_64-pc-windows-msvc"]
+      runner:
+        description: Runner label; private repos pass their RUNNER variable, public ones keep the hosted default.
+        type: string
+        default: ubuntu-latest
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: binary (${{ matrix.target }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Add the target
+        env:
+          TARGET: ${{ matrix.target }}
+        run: rustup target add "$TARGET"
+      # No build cache: a cache a release job could write is a poisoning path into the published artifacts.
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-zigbuild,cargo-xwin
+      - name: Zig, the linker of cargo-zigbuild
+        run: python3 -m pip install --user ziglang
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          case "$TARGET" in
+            *-pc-windows-msvc) cargo xwin build --release --locked --target "$TARGET" -p "$PACKAGE" ;;
+            *) cargo zigbuild --release --locked --target "$TARGET" -p "$PACKAGE" ;;
+          esac
+      - name: Archive
+        env:
+          TARGET: ${{ matrix.target }}
+          BINARY: ${{ inputs.binary }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          name="${BINARY}-${TARGET}-${TAG}"
+          out="target/${TARGET}/release"
+          case "$TARGET" in
+            *-pc-windows-msvc)
+              (cd "$out" && zip -q "${GITHUB_WORKSPACE}/dist/${name}.zip" "${BINARY}.exe") ;;
+            *)
+              tar -C "$out" -czf "dist/${name}.tar.gz" "$BINARY" ;;
+          esac
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-${{ matrix.target }}
+          path: dist
+          if-no-files-found: error
+
+  attest:
+    # SHA256SUMS of the archives, and a build-provenance attestation for each (`gh attestation verify`).
+    needs: build
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # sign the attestation with the workflow's OIDC identity
+      attestations: write # store it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: dist
+      - name: SHA256SUMS
+        working-directory: dist
+        run: sha256sum -- * | tee ../SHA256SUMS-binaries
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-checksums
+          path: SHA256SUMS-binaries
+          if-no-files-found: error
