@@ -43,7 +43,7 @@ publish use "Re-run failed jobs", which keeps the first build.
 | --- | --- | --- |
 | `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest` |
 | `python-cli-release.yml` | Python package: `uv build`, attestations, GitHub release (the caller publishes) | `package-dir`, `attest` |
-| `rust-lib-release.yml` | Rust library: checks, GitHub release, crates.io | `package`, `publish`, `environment` |
+| `rust-lib-release.yml` | Rust library: checks, GitHub release, crates.io | `package`, `publish`, `environment`, `test-command` |
 | `npm-release.yml` | npm package: build, pack, publish with provenance | `node-version`, `package-dir`, `environment` |
 
 Each caller is a short `.github/workflows/release.yml` in the tool repo. It starts on a `v*` tag and grants the
