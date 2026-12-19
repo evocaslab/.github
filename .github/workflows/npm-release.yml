@@ -10,9 +10,9 @@ on:
   workflow_call:
     inputs:
       runs-on:
-        description: Runner label; the hosted runner unless the caller passes its own.
+        description: Runner label; empty means the caller's repository variable RUNNER, else the hosted runner.
         type: string
-        default: ubuntu-latest
+        default: ""
       node-version:
         description: Node version for the build and the publish; trusted publishing needs npm 11.5.1 or newer (Node 24).
         type: string
@@ -31,7 +31,7 @@ permissions: {}
 jobs:
   build:
     # The gate for the tag (tag equals the version, commit on main), then install, build and pack.
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -116,7 +116,7 @@ jobs:
 
   github-release:
     needs: publish
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write # create the release and upload its files
@@ -125,13 +125,28 @@ jobs:
         with:
           name: dist
           path: dist
-      - name: Create the release, or update the files of an existing one
+      - name: Create the release, or add the missing files to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # An asset already on the release is never replaced: a re-run rebuilds, and the registry keeps the first build.
+          # SHA256SUMS always describes the files that are really on the release.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            for f in dist/*; do
+              if grep -qxF -- "${f##*/}" <<<"$have"; then
+                echo "kept: ${f##*/} is already on the release"
+              else
+                gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir released
+            rm -f released/SHA256SUMS
+            (cd released && sha256sum -- *) >SHA256SUMS
+            gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+            (cd dist && sha256sum -- *) >SHA256SUMS
+            gh release create "$TAG" dist/* SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --generate-notes
           fi

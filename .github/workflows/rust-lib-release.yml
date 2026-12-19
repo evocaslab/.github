@@ -1,6 +1,6 @@
 # Reusable workflow: release a Rust library crate from a pushed tag: check that the tag equals the Cargo version and is
-# on main, run fmt, clippy and the tests, create the GitHub release with generated notes and publish to crates.io with
-# trusted publishing (OIDC). The publish job runs only when the input `publish` is true or the caller's repository
+# on main, run fmt, clippy and the tests, publish to crates.io with trusted publishing (OIDC), then create the GitHub
+# release with generated notes. The publish job runs only when the input `publish` is true or the caller's repository
 # variable PUBLISH_CRATES is `true`; otherwise it is skipped. The very first release of a crate needs a token (a
 # trusted publisher can only be added to an existing crate): pass the secret CARGO_REGISTRY_TOKEN, then delete it.
 # Call it from a short `release.yml` of the crate repo (README of this repo, "Release kit").
@@ -17,9 +17,9 @@ on:
         type: string
         required: true
       runs-on:
-        description: Runner label; the hosted runner unless the caller passes its own.
+        description: Runner label; empty means the caller's repository variable RUNNER, else the hosted runner.
         type: string
-        default: ubuntu-latest
+        default: ""
       publish:
         description: Publish to crates.io; when false, the repository variable PUBLISH_CRATES=true does the same.
         type: boolean
@@ -41,7 +41,7 @@ env:
 jobs:
   verify:
     # The gate for the tag: tag equals the package version, the tagged commit is on main, fmt, clippy, tests.
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -69,26 +69,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-
-  github-release:
-    needs: verify
-    runs-on: ${{ inputs.runs-on }}
-    timeout-minutes: 10
-    permissions:
-      contents: write # create the release
-    steps:
-      - name: Create the release if it does not exist
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
+      # The build of the packaged crate, done here without a token: the publish step skips it.
+      - run: cargo package --locked -p "$PACKAGE"
 
   publish:
     needs: verify
     if: inputs.publish || vars.PUBLISH_CRATES == 'true'
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: ${{ inputs.environment }}
     permissions:
@@ -127,4 +114,22 @@ jobs:
         if: steps.registry.outputs.publish == 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish --locked -p "$PACKAGE"
+        # --no-verify: nothing is compiled while the token is in the environment (the verify job built the package).
+        run: cargo publish --no-verify --locked -p "$PACKAGE"
+
+  github-release:
+    # After the publish, so a release never announces a version that failed to reach crates.io.
+    needs: [verify, publish]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+    steps:
+      - name: Create the release if it does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag

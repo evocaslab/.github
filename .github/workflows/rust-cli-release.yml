@@ -24,9 +24,9 @@ on:
           ["x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu","x86_64-unknown-linux-musl",
           "aarch64-unknown-linux-musl","x86_64-apple-darwin","aarch64-apple-darwin","x86_64-pc-windows-msvc"]
       runs-on:
-        description: Runner label; the hosted runner unless the caller passes its own.
+        description: Runner label; empty means the caller's repository variable RUNNER, else the hosted runner.
         type: string
-        default: ubuntu-latest
+        default: ""
       zig-version:
         description: Version of the `ziglang` wheel that cargo-zigbuild links with.
         type: string
@@ -47,7 +47,7 @@ permissions: {}
 jobs:
   verify:
     # The gate for the tag: it is a tag, equals the package version, and the tagged commit is on main.
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -76,7 +76,7 @@ jobs:
   build:
     name: build (${{ matrix.target }})
     needs: verify
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -136,7 +136,7 @@ jobs:
     # SHA256SUMS over every archive and a build-provenance attestation for each (`gh attestation verify`).
     needs: build
     if: inputs.attest
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -156,16 +156,11 @@ jobs:
           subject-path: |
             dist/*
             SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bin-checksums
-          path: SHA256SUMS
-          if-no-files-found: error
 
   github-release:
     needs: [build, attest]
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write # create the release and upload its files
@@ -175,29 +170,39 @@ jobs:
           pattern: bin-*
           merge-multiple: true
           path: dist
-      - name: Create the release, or add the files to an existing one
+      - name: Create the release, or add the missing files to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # An asset already on the release is never replaced: a re-run rebuilds, and the registry keeps the first build.
+          # SHA256SUMS always describes the files that are really on the release.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # A caller may already have released other files (wheels) with their SHA256SUMS: keep those lines.
-            if [ -f dist/SHA256SUMS ] &&
-              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir old; then
-              awk '!seen[$2]++' dist/SHA256SUMS old/SHA256SUMS > SHA256SUMS.merged
-              mv SHA256SUMS.merged dist/SHA256SUMS
-            fi
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            for f in dist/*; do
+              if grep -qxF -- "${f##*/}" <<<"$have"; then
+                echo "kept: ${f##*/} is already on the release"
+              else
+                gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir released
+            rm -f released/SHA256SUMS
+            (cd released && sha256sum -- *) >SHA256SUMS
+            gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+            (cd dist && sha256sum -- *) >SHA256SUMS
+            gh release create "$TAG" dist/* SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --generate-notes
           fi
+
 
   binstall-check:
     # Proves the release installs without compiling: only the prebuilt archive strategies are allowed.
     needs: github-release
     # `!cancelled()`: a skipped `attest` further up would otherwise skip this job too.
     if: ${{ !cancelled() && inputs.binstall-check && needs.github-release.result == 'success' }}
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
