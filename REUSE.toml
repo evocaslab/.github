@@ -2,7 +2,7 @@ version = 1
 
 [[annotations]]
 path = [".github/**", ".claude/settings.json", ".gitignore", ".pre-commit-config.yaml", ".markdownlint.yaml", "REUSE.toml",
-  "needs.yaml", "scripts/**"]
+  "needs.yaml", "scripts/**", "actions/**", "workflow-templates/**"]
 SPDX-FileCopyrightText = "2026 EvoCASLab contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
