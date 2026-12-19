@@ -1,0 +1,29 @@
+name: gate
+
+on:
+  push:
+    branches: [main, 'ship/**']
+  pull_request:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gate:
+    permissions:
+      contents: read
+    # Private jobs require an explicit runner pool. An unset RUNNER fails JSON parsing.
+    runs-on: ${{ !github.event.repository.private && 'ubuntu-latest' || fromJSON(vars.RUNNER) }}
+    timeout-minutes: 120
+    steps:
+      - uses: evocaslab/.github/actions/gate@5eeb2e5d8c4acf1b9dc6da0ed385f5b5981fc060 # v1
+        with:
+          sensitive: ${{ github.event.repository.private }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && github.event.repository.private == false
+        with:
+          name: ci-summary
+          path: ${{ runner.temp }}/gate/ci-summary.json
+          if-no-files-found: error

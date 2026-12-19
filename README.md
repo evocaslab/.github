@@ -28,6 +28,9 @@ repo's `needs.yaml` asks for, runs `just q-check` and writes `ci-summary.json` (
 The caller pins it by full commit SHA. With `sensitive: true` it refuses GitHub-hosted runners, keeps every log and
 report in the runner's `/cache` mount and prints counts only.
 
+[workflow-templates/gate.yml](workflow-templates/gate.yml) is the caller to copy. It runs public repos on
+`ubuntu-latest` and private ones, always sensitive, on the runners named by the repository variable `RUNNER`.
+
 ## Release kit
 
 Reusable workflows (`workflow_call`) that publish a tool from a pushed version tag. Each verifies that the tag equals
