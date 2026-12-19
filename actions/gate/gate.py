@@ -26,7 +26,7 @@ from xml.etree.ElementTree import ParseError
 import yaml
 from defusedxml import ElementTree
 
-TOOLS: Final = {"just": "rust-just==1.40.0", "prek": "prek==0.2.19"}
+TOOLS: Final = {"just": "rust-just==1.59.0", "prek": "prek==0.6.1"}
 
 
 def setup(hits: dict[str, bool]) -> None:
