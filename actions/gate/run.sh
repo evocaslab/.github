@@ -58,7 +58,7 @@ git checkout --quiet --detach "${GITHUB_SHA}" 3>&-
 export PATH="${HOME}/.local/bin:${PATH}"
 if ! command -v uv >/dev/null; then
     python3 -m venv "${RUNNER_TEMP}/bootstrap" 3>&-
-    "${RUNNER_TEMP}/bootstrap/bin/pip" install uv==0.9.18 3>&-
+    "${RUNNER_TEMP}/bootstrap/bin/pip" install uv==0.13.15 3>&-
     export PATH="${RUNNER_TEMP}/bootstrap/bin:${PATH}"
 fi
 status=0
