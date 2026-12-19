@@ -21,6 +21,13 @@ runs the same on every push and pull request
 ([![check](https://github.com/evocaslab/.github/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/evocaslab/.github/actions/workflows/check.yml)).
 Dependabot keeps the action pins and hook revisions current (7-day cooldown).
 
+## Shared gate
+
+The composite action [actions/gate](actions/gate/action.yml) checks out the triggering commit, installs what the
+repo's `needs.yaml` asks for, runs `just q-check` and writes `ci-summary.json` (stage times, cache hits, JUnit totals).
+The caller pins it by full commit SHA. With `sensitive: true` it refuses GitHub-hosted runners, keeps every log and
+report in the runner's `/cache` mount and prints counts only.
+
 ## Release kit
 
 Reusable workflows (`workflow_call`) that publish a tool from a pushed version tag. Each verifies that the tag equals

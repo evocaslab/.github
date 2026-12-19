@@ -1,0 +1,15 @@
+name: Shared quality gate
+description: Check the triggering commit and report aggregate test results
+inputs:
+  sensitive:
+    description: Require the host cache mount and keep all diagnostics there
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SENSITIVE: ${{ inputs.sensitive }}
+        HOST: ${{ runner.environment }}
+        TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
