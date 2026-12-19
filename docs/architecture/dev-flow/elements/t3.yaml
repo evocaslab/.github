@@ -3,4 +3,4 @@ kind: component
 name: "T3 CI on main"
 tags: [tier]
 lane: Land
-description: "Workflow check, job gate: the same hooks on every push to main and every pull request."
+description: "Workflow check, job gate: the same hooks on every push to main and every pull request. CI runs prek 0.6.1."

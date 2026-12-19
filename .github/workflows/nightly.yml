@@ -29,6 +29,6 @@ jobs:
       # uv runs the profile-test hook (scripts/test_org_profile.py).
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: prek
-        run: pipx run prek==0.5.10 run --all-files --show-diff-on-failure
+        run: pipx run prek==0.6.1 run --all-files --show-diff-on-failure
       - name: Scan the whole history for secrets
-        run: pipx run prek==0.5.10 run gitleaks-history --hook-stage manual --all-files
+        run: pipx run prek==0.6.1 run gitleaks-history --hook-stage manual --all-files
