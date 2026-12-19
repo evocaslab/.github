@@ -28,6 +28,12 @@ on:
         description: Name of the GitHub environment that the crates.io trusted publisher names.
         type: string
         default: crates-io
+      test-command:
+        description: >-
+          Shell command of the test step, for a crate whose tests need a service (a script that starts a database around
+          `cargo test`).
+        type: string
+        default: cargo test --workspace --locked
     secrets:
       CARGO_REGISTRY_TOKEN:
         description: Token for the first release only; leave unset once trusted publishing is configured.
@@ -68,7 +74,10 @@ jobs:
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - name: Tests
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: bash -euo pipefail -c "$TEST_COMMAND"
       # The build of the packaged crate, done here without a token: the publish step skips it.
       - run: cargo package --locked -p "$PACKAGE"
 
