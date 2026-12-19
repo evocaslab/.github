@@ -25,13 +25,14 @@ Dependabot keeps the action pins and hook revisions current (7-day cooldown).
 
 Reusable workflows (`workflow_call`) that publish a tool from a pushed version tag. Each verifies that the tag equals
 the package version and that the commit is on `main`, builds without a cache, attests or publishes by trusted
-publishing (OIDC, no token) and creates the GitHub release. `runs-on` is an input (default `ubuntu-latest`), so a repo
-without hosted minutes passes its own runner label.
+publishing (OIDC, no token) and creates the GitHub release. The runner is the input `runs-on`, else the caller's
+repository variable `RUNNER`, else `ubuntu-latest`. A re-run never replaces a file already on a release; after a failed
+publish use "Re-run failed jobs", which keeps the first build.
 
 | Workflow | For | Main inputs |
 | --- | --- | --- |
 | `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest` |
-| `python-cli-release.yml` | Python package: `uv build`, attestations, PyPI or TestPyPI | `package-dir`, `registry`, `environment`, `attest` |
+| `python-cli-release.yml` | Python package: `uv build`, attestations, GitHub release (the caller publishes) | `package-dir`, `attest` |
 | `rust-lib-release.yml` | Rust library: checks, GitHub release, crates.io | `package`, `publish`, `environment` |
 | `npm-release.yml` | npm package: build, pack, publish with provenance | `node-version`, `package-dir`, `environment` |
 
@@ -55,9 +56,12 @@ Notes:
 - A repo whose own `release.yml` already makes the GitHub release (wheels, crates) adds a job that `needs` that job and
   calls `rust-cli-release.yml`: the archives are added to the release, and its `SHA256SUMS` keeps the earlier lines.
   The merged `SHA256SUMS` itself has no attestation; each archive has one.
-- Known limits: one unique runner label (a label shared by several runners may run jobs on different machines). PyPI
-  [does not support a reusable workflow as a trusted publisher](https://docs.pypi.org/trusted-publishers/troubleshooting/),
-  so the publish step of `python-cli-release.yml` is unproven: try it on TestPyPI first.
+- Known limits: one unique runner label (a label shared by several runners may run jobs on different machines).
+  Trusted publishing to crates.io and npm from a reusable workflow is not proven yet. With immutable releases on, files
+  cannot be added to an existing release, so call one workflow per release. `npm-release.yml` publishes with
+  `--access public`.
+- PyPI [does not support a reusable workflow as a trusted publisher](https://docs.pypi.org/trusted-publishers/troubleshooting/):
+  the Python caller has its own `publish` job, as below.
 
 ```yaml
 name: release
@@ -82,7 +86,16 @@ jobs:
   release:
     uses: evocaslab/.github/.github/workflows/python-cli-release.yml@main
     permissions: { contents: write, id-token: write, attestations: write }
-    with: { registry: pypi, environment: pypi }
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/download-artifact@<commit-sha> # v8, pinned by you
+        with: { name: dist, path: dist }
+      - uses: pypa/gh-action-pypi-publish@<commit-sha> # v1, pinned by you
+        with: { skip-existing: true }
 ```
 
 ```yaml
