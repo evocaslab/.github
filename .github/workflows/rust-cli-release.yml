@@ -95,7 +95,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add "$TARGET"
       # No build cache: a cache a release job could write is a poisoning path into the published artifacts.
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-zigbuild,cargo-xwin
       - name: Build
@@ -211,7 +211,7 @@ jobs:
       PACKAGE: ${{ inputs.package }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-binstall
       - name: Install the released version and run it
