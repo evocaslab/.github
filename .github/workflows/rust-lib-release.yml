@@ -1,6 +1,7 @@
 # Reusable workflow: release a Rust library crate from a pushed tag: check that the tag equals the Cargo version and is
 # on main, run fmt, clippy and the tests, publish to crates.io with trusted publishing (OIDC), then create the GitHub
-# release with generated notes. The publish job runs only when the input `publish` is true or the caller's repository
+# release whose notes are the version's CHANGELOG.md section (the `verify` job refuses a tag with no non-empty section,
+# before anything is published) plus a compare link to the previous tag. The publish job runs only when the input `publish` is true or the caller's repository
 # variable PUBLISH_CRATES is `true`; otherwise it is skipped. The very first release of a crate needs a token (a
 # trusted publisher can only be added to an existing crate): pass the secret CARGO_REGISTRY_TOKEN, then delete it.
 # Call it from a short `release.yml` of the crate repo (README of this repo, "Release kit").
@@ -28,6 +29,10 @@ on:
         description: Name of the GitHub environment that the crates.io trusted publisher names.
         type: string
         default: crates-io
+      changelog:
+        description: Changelog file whose section for the tag becomes the release notes.
+        type: string
+        default: CHANGELOG.md
       test-command:
         description: >-
           Shell command of the test step, for a crate whose tests need a service (a script that starts a database around
@@ -51,6 +56,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
     env:
       PACKAGE: ${{ inputs.package }}
     steps:
@@ -72,6 +79,48 @@ jobs:
           fi
       - name: The tagged commit is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: CHANGELOG.md has a section for the tag
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+          CHANGELOG: ${{ inputs.changelog }}
+        # The section "## [1.2.3]" or "## 1.2.3" (with or without a link or date) up to the next "## " or link
+        # definition, then a compare link to the previous version tag. It fails on a missing or empty section.
+        run: |
+          notes="$(awk -v ver="${TAG#v}" '
+            /^## / {
+              if (in_section) exit
+              line = $0
+              sub(/^## /, "", line)
+              sub(/[[:space:](].*$/, "", line)
+              if (line == ver || line == "[" ver "]") in_section = 1
+              next
+            }
+            in_section && /^\[[^]]+\]:[[:space:]]/ { exit }
+            in_section && /^[[:space:]]*$/ {
+              if (started) blanks = blanks "\n"
+              next
+            }
+            in_section {
+              printf "%s%s\n", blanks, $0
+              blanks = ""
+              started = 1
+            }
+          ' "$CHANGELOG")"
+          if [ -z "$notes" ]; then
+            echo "${CHANGELOG} has no non-empty section for ${TAG#v}" >&2
+            exit 1
+          fi
+          previous="$(git tag --merged "$TAG" --list 'v*' --sort=-v:refname | grep -vxF "$TAG" | head -n 1 || true)"
+          if [ -n "$previous" ]; then
+            notes="${notes}"$'\n\n'"Full Changelog: https://github.com/${GITHUB_REPOSITORY}/compare/${previous}...${TAG}"
+          fi
+          delimiter="notes-$(openssl rand -hex 8)"
+          {
+            echo "notes<<${delimiter}"
+            printf '%s\n' "$notes"
+            echo "${delimiter}"
+          } >>"$GITHUB_OUTPUT"
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
@@ -135,10 +184,16 @@ jobs:
     permissions:
       contents: write # create the release
     steps:
-      - name: Create the release if it does not exist
+      - name: Create the release, or set the notes of the existing one
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          NOTES: ${{ needs.verify.outputs.notes }}
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
+          printf '%s\n' "$NOTES" >"$RUNNER_TEMP/release-notes.md"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --verify-tag
+          fi
