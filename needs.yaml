@@ -9,7 +9,7 @@ needs:
      why: "runs the gate hooks (CI pins the same version)", check: command, fix: uv tool install prek}
   - {kind: tool, name: uv, contexts: [develop, ci], level: required, why: "runs the profile generator and its tests",
      check: command,
-     fix: "curl -LsSf https://astral.sh/uv/install.sh | sh"}  # bulwark:ignore agent-pipe-to-shell install hint text, never run by a script
+     fix: "curl -LsSf https://astral.sh/uv/install.sh | sh"}  # omma:ignore agent-pipe-to-shell install hint text, never run by a script
   - {kind: tool, name: node, contexts: [develop, ci], level: required, why: "prek runs the markdownlint hook on Node",
      check: command, fix: "install Node LTS (https://nodejs.org)"}
   - {kind: tool, name: gh, contexts: [develop], level: optional, fallback: "use the GitHub web UI",
