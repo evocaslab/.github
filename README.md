@@ -41,7 +41,7 @@ publish use "Re-run failed jobs", which keeps the first build.
 
 | Workflow | For | Main inputs |
 | --- | --- | --- |
-| `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest` |
+| `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest`, `dry-run` |
 | `python-cli-release.yml` | Python package: `uv build`, attestations, GitHub release (the caller publishes) | `package-dir`, `attest` |
 | `rust-lib-release.yml` | Rust library: checks, GitHub release (notes = the tag's `CHANGELOG.md` section; no section fails before publishing), crates.io | `package`, `publish`, `environment`, `test-command`, `changelog` |
 | `npm-release.yml` | npm package: build, pack, publish with provenance | `node-version`, `package-dir`, `environment` |
@@ -56,6 +56,9 @@ Notes:
   optional required reviewers. The trusted publisher names the same environment.
 - Attestations need a public repo (a private one needs GitHub Enterprise): pass `attest: false` there; the release then
   has no attestations.
+- `rust-cli-release.yml` builds the macOS targets on Linux without an Apple SDK: a binary that links an Apple
+  framework needs its own macOS job. `dry-run: true` builds the archives only, to test a change to the workflow from
+  a pull request (the caller still grants the permissions of the skipped jobs).
 - `rust-cli-release.yml` names each archive `<package>-<target>-v<version>.tar.gz` (`.zip` for Windows) with the binary
   `<bin>` inside a folder of the same name, which is cargo-binstall's default layout. If your names differ, set
   `[package.metadata.binstall] pkg-url` and `bin-dir` in `Cargo.toml`.
