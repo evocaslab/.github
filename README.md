@@ -59,6 +59,8 @@ Notes:
 - `rust-cli-release.yml` builds the macOS targets on Linux without an Apple SDK: a binary that links an Apple
   framework needs its own macOS job. `dry-run: true` builds the archives only, to test a change to the workflow from
   a pull request (the caller still grants the permissions of the skipped jobs).
+  zig is installed by hash (`zig-version` with `zig-sha256`), and a macOS binary with another minimum version, or
+  an arm64 one without an ad-hoc signature, fails the build.
 - `rust-cli-release.yml` names each archive `<package>-<target>-v<version>.tar.gz` (`.zip` for Windows) with the binary
   `<bin>` inside a folder of the same name, which is cargo-binstall's default layout. If your names differ, set
   `[package.metadata.binstall] pkg-url` and `bin-dir` in `Cargo.toml`.
