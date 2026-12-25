@@ -47,4 +47,4 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: evocaslab/.github/.github/workflows/security.yml@main
+    uses: evocaslab/.github/.github/workflows/security.yml@352a7aeee4296210b2ba7688d8092afd120cb0d0 # main
