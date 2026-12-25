@@ -31,6 +31,18 @@ report in the runner's `/cache` mount and prints counts only.
 [workflow-templates/gate.yml](workflow-templates/gate.yml) is the caller to copy. It runs public repos on
 `ubuntu-latest` and private ones, always sensitive, on the runners named by the repository variable `RUNNER`.
 
+## Security check
+
+[security.yml](.github/workflows/security.yml) is a reusable workflow for public repos: pinned osv-scanner, zizmor and
+gitleaks ([versions and checksums](scripts/security-tools.toml)) over the lockfiles, the workflows and the whole
+history. Findings appear under the repo's Security tab, the log holds counts only, and known exploited advisories (CISA
+KEV) are raised to the top. Each run first proves that every scanner still finds a known-bad sample; a scanner that did
+not run fails the run.
+
+[workflow-templates/security.yml](workflow-templates/security.yml) is the caller to copy. An accepted OSV advisory goes
+into a root `osv-scanner.toml`, with a reason and an `ignoreUntil` date at most 90 days ahead; secrets are never
+accepted.
+
 ## Release kit
 
 Reusable workflows (`workflow_call`) that publish a tool from a pushed version tag. Each verifies that the tag equals

@@ -1,0 +1,50 @@
+# The caller of the shared security check, to copy to .github/workflows/security.yml of a public repo: weekly, and when
+# a lockfile, a workflow or the accepted list changes. Pin the full commit SHA of evocaslab/.github (Dependabot moves
+# it), and give each repo its own minute in `cron` so the runs do not start together. An accepted OSV advisory goes into
+# a root osv-scanner.toml: `[[IgnoredVulns]]` with `id`, `reason` and `ignoreUntil` (at most 90 days ahead).
+name: security
+
+on:
+  schedule:
+    - cron: "23 4 * * 1" # Monday, UTC
+  push:
+    branches: [main]
+    paths:
+      - "**/Cargo.lock"
+      - "**/uv.lock"
+      - "**/poetry.lock"
+      - "**/pnpm-lock.yaml"
+      - "**/package-lock.json"
+      - "**/yarn.lock"
+      - "**/bun.lock"
+      - "**/requirements.txt"
+      - ".github/workflows/**"
+      - "**/action.yml"
+      - "osv-scanner.toml"
+  pull_request:
+    paths:
+      - "**/Cargo.lock"
+      - "**/uv.lock"
+      - "**/poetry.lock"
+      - "**/pnpm-lock.yaml"
+      - "**/package-lock.json"
+      - "**/yarn.lock"
+      - "**/bun.lock"
+      - "**/requirements.txt"
+      - ".github/workflows/**"
+      - "**/action.yml"
+      - "osv-scanner.toml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  security:
+    permissions:
+      contents: read
+      security-events: write
+    uses: evocaslab/.github/.github/workflows/security.yml@main

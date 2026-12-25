@@ -48,6 +48,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^scripts/(test_)?org_profile\.py$
+    -   id: security-scan-test
+        name: security scan tests
+        entry: env PYTHONDONTWRITEBYTECODE=1 uv run --script scripts/test_security_scan.py
+        language: system
+        pass_filenames: false
+        files: ^scripts/(test_)?security_scan\.py$
     -   id: needs-lint
         name: needs.yaml is valid
         entry: needs lint

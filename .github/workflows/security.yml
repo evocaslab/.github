@@ -1,0 +1,48 @@
+# The security check of a public repo, on GitHub's machines (reusable; workflow-templates/security.yml is the caller).
+# scripts/security_scan.py runs the pinned osv-scanner, zizmor and gitleaks; findings go to the repo's code scanning
+# page (Security tab), the log holds counts only. Red means findings or a tool that did not run. Nothing from the
+# scanned repo is executed, and the job takes no secret; the token can read the repo and write code scanning results.
+name: security check
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  scan:
+    name: scan
+    # Public repos only: code scanning is free there, and private repos do not run on hosted machines.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Refuse a private repo
+        if: github.event.repository.private
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The secret scan needs every commit.
+          fetch-depth: 0
+          persist-credentials: false
+      # The scripts of this repo, at the commit the caller pinned.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .security-kit
+          persist-credentials: false
+      - name: Scan
+        run: |
+          mv .security-kit "$RUNNER_TEMP/security-kit"
+          python3 -I "$RUNNER_TEMP/security-kit/scripts/security_scan.py" --out "$RUNNER_TEMP/sarif"
+      # A pull request from a fork has a read-only token: there the run's result is the answer.
+      - name: Send the findings to code scanning
+        if: >-
+          ${{ !cancelled() && !github.event.repository.private &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/sarif
