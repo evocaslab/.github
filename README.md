@@ -31,6 +31,18 @@ report in the runner's `/cache` mount and prints counts only.
 [workflow-templates/gate.yml](workflow-templates/gate.yml) is the caller to copy. It runs public repos on
 `ubuntu-latest` and private ones, always sensitive, on the runners named by the repository variable `RUNNER`.
 
+## Security check
+
+[security.yml](.github/workflows/security.yml) is a reusable workflow for public repos: pinned osv-scanner, zizmor and
+gitleaks ([versions and checksums](scripts/security-tools.toml)) over the lockfiles, the workflows and the whole
+history. Findings appear under the repo's Security tab, the log holds counts only, and known exploited advisories (CISA
+KEV) are raised to the top. Each run first proves that every scanner still finds a known-bad sample; a scanner that did
+not run fails the run.
+
+[workflow-templates/security.yml](workflow-templates/security.yml) is the caller to copy. An accepted OSV advisory goes
+into a root `osv-scanner.toml`, with a reason and an `ignoreUntil` date at most 90 days ahead; secrets are never
+accepted.
+
 ## Release kit
 
 Reusable workflows (`workflow_call`) that publish a tool from a pushed version tag. Each verifies that the tag equals
@@ -41,9 +53,9 @@ publish use "Re-run failed jobs", which keeps the first build.
 
 | Workflow | For | Main inputs |
 | --- | --- | --- |
-| `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest` |
+| `rust-cli-release.yml` | Rust CLI: per-target archives, `SHA256SUMS`, attestations (for `cargo binstall`) | `bin`, `package`, `targets`, `binstall-check`, `attest`, `dry-run` |
 | `python-cli-release.yml` | Python package: `uv build`, attestations, GitHub release (the caller publishes) | `package-dir`, `attest` |
-| `rust-lib-release.yml` | Rust library: checks, GitHub release, crates.io | `package`, `publish`, `environment`, `test-command` |
+| `rust-lib-release.yml` | Rust library: checks, GitHub release (notes = the tag's `CHANGELOG.md` section; no section fails before publishing), crates.io | `package`, `publish`, `environment`, `test-command`, `changelog` |
 | `npm-release.yml` | npm package: build, pack, publish with provenance | `node-version`, `package-dir`, `environment` |
 
 Each caller is a short `.github/workflows/release.yml` in the tool repo. It starts on a `v*` tag and grants the
@@ -56,6 +68,11 @@ Notes:
   optional required reviewers. The trusted publisher names the same environment.
 - Attestations need a public repo (a private one needs GitHub Enterprise): pass `attest: false` there; the release then
   has no attestations.
+- `rust-cli-release.yml` builds the macOS targets on Linux without an Apple SDK: a binary that links an Apple
+  framework needs its own macOS job. `dry-run: true` builds the archives only, to test a change to the workflow from
+  a pull request (the caller still grants the permissions of the skipped jobs).
+  zig is installed by hash (`zig-version` with `zig-sha256`), and a macOS binary with another minimum version, or
+  an arm64 one without an ad-hoc signature, fails the build.
 - `rust-cli-release.yml` names each archive `<package>-<target>-v<version>.tar.gz` (`.zip` for Windows) with the binary
   `<bin>` inside a folder of the same name, which is cargo-binstall's default layout. If your names differ, set
   `[package.metadata.binstall] pkg-url` and `bin-dir` in `Cargo.toml`.

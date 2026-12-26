@@ -1,0 +1,21 @@
+# The scanners of security_scan.py: an exact version, the release asset and the SHA256 of the download, never `latest`.
+# To bump: wait about 7 days after the release, take the hash from the release's checksum file (or the asset digest
+# GitHub shows) and compare it with `sha256sum` of the download.
+
+[osv-scanner]
+version = "v2.7.0"
+url = "https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64"
+sha256 = "160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b"
+member = ""
+
+[zizmor]
+version = "v1.31.1"
+url = "https://github.com/zizmorcore/zizmor/releases/download/v1.31.1/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+sha256 = "d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99"
+member = "zizmor"
+
+[gitleaks]
+version = "v8.30.1"
+url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+sha256 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+member = "gitleaks"

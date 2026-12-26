@@ -2,7 +2,8 @@
 # SHA256SUMS and build-provenance attestations, so `cargo binstall` installs it without compiling.
 # Call it from a short `release.yml` of the tool repo (README of this repo, "Release kit").
 # Every target is cross-built on Linux (cargo-zigbuild for Linux and macOS, cargo-xwin for Windows MSVC): no paid
-# macOS or Windows minutes. `runs-on` is an input, so a private repo passes its own runner label.
+# macOS or Windows minutes, and no release waits for a macOS runner. No Apple SDK is used, so a binary that links an
+# Apple framework cannot be built here. `runs-on` is an input, so a private repo passes its own runner label.
 # Actions are pinned by full commit SHA (the tag in the comment); each job gets only the permissions it uses.
 name: rust-cli-release
 
@@ -31,6 +32,14 @@ on:
         description: Version of the `ziglang` wheel that cargo-zigbuild links with.
         type: string
         default: "0.14.1"
+      zig-sha256:
+        description: >-
+          sha256 of the Linux `ziglang` wheels of `zig-version` that may be installed, space-separated (default:
+          x86_64 and aarch64 of 0.14.1); change it together with `zig-version`.
+        type: string
+        default: >-
+          6eb9d4d759b292c83810dbee2e9e8e3fbfbf01d864e6e9811bae711fd74e1c2f
+          7994b27f3cbfcedea43f9b7552e38b45857bdf0e9a45065474092dd74e7048cf
       binstall-check:
         description: >-
           After the release, install the package with `cargo binstall` (no compiling) and run `<bin> --version`;
@@ -41,6 +50,12 @@ on:
         description: Create build-provenance attestations; private repos need GitHub Enterprise for them, so pass false.
         type: boolean
         default: true
+      dry-run:
+        description: >-
+          Only build the archives, as a test of a change to this workflow from a branch or pull request: no tag
+          checks, no attestation, no release. The archives stay as the run's `bin-<target>` artifacts.
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -60,6 +75,7 @@ jobs:
           fetch-depth: 0
       - run: rustup toolchain install
       - name: Tag equals the Cargo version
+        if: ${{ !inputs.dry-run }}
         env:
           REF_TYPE: ${{ github.ref_type }}
           TAG: ${{ github.ref_name }}
@@ -71,6 +87,7 @@ jobs:
             exit 1
           fi
       - name: The tagged commit is on main
+        if: ${{ !inputs.dry-run }}
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
   build:
@@ -89,13 +106,15 @@ jobs:
       PACKAGE: ${{ inputs.package }}
       TARGET: ${{ matrix.target }}
       ZIG_VERSION: ${{ inputs.zig-version }}
+      ZIG_SHA256: ${{ inputs.zig-sha256 }}
+      DRY_RUN: ${{ inputs.dry-run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add "$TARGET"
       # No build cache: a cache a release job could write is a poisoning path into the published artifacts.
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-zigbuild,cargo-xwin
       - name: Build
@@ -106,13 +125,58 @@ jobs:
             *)
               # A venv: a system Python marked externally managed (PEP 668) refuses `pip install --user`.
               python3 -m venv "$RUNNER_TEMP/zig"
-              "$RUNNER_TEMP/zig/bin/pip" install --quiet "ziglang==${ZIG_VERSION}"
+              requirement="ziglang==${ZIG_VERSION}"
+              for hash in $ZIG_SHA256; do requirement+=" --hash=sha256:${hash}"; done
+              echo "$requirement" >"$RUNNER_TEMP/zig.lock"
+              "$RUNNER_TEMP/zig/bin/pip" install --quiet --require-hashes --only-binary=:all: \
+                -r "$RUNNER_TEMP/zig.lock"
               export PATH="$RUNNER_TEMP/zig/bin:$PATH"
+              # The oldest macOS rustc supports for the target (zig alone would ask for macOS 13).
+              case "$TARGET" in
+                x86_64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=10.12 ;;
+                aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;
+              esac
               cargo zigbuild --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$BIN" ;;
           esac
+      # Before the archive: a binary a Mac would refuse, or one for a newer macOS than declared, is never released.
+      - name: The macOS binary has its minimum version and, on arm64, an ad-hoc signature
+        if: endsWith(matrix.target, '-apple-darwin')
+        run: |
+          python3 - "target/${TARGET}/release/${BIN}" "$TARGET" <<'PY'
+          import struct
+          import sys
+
+          path, target = sys.argv[1:]
+          data = open(path, "rb").read()
+          if struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
+              sys.exit(f"{path}: not a 64-bit Mach-O file")
+          offset, minimum, adhoc = 32, None, False
+          for _ in range(struct.unpack_from("<I", data, 16)[0]):
+              command, size = struct.unpack_from("<II", data, offset)
+              if command in (0x24, 0x32):  # LC_VERSION_MIN_MACOSX, LC_BUILD_VERSION
+                  at = offset + (8 if command == 0x24 else 12)
+                  value = struct.unpack_from("<I", data, at)[0]
+                  minimum = f"{value >> 16}.{(value >> 8) & 255}"
+              if command == 0x1D:  # LC_CODE_SIGNATURE: a big-endian blob with an index of its parts
+                  start = struct.unpack_from("<I", data, offset + 8)[0]
+                  for index in range(struct.unpack_from(">I", data, start + 8)[0]):
+                      part = start + struct.unpack_from(">I", data, start + 16 + 8 * index)[0]
+                      magic, _, _, flags = struct.unpack_from(">IIII", data, part)
+                      if magic == 0xFADE0C02:  # the code directory; flag 2 is ad hoc
+                          adhoc = bool(flags & 2)
+              offset += size
+          expected = {"x86_64-apple-darwin": "10.12", "aarch64-apple-darwin": "11.0"}[target]
+          if minimum != expected:
+              sys.exit(f"{path}: minimum macOS {minimum}, expected {expected}")
+          if target.startswith("aarch64") and not adhoc:
+              sys.exit(f"{path}: no ad-hoc code signature; arm64 macOS refuses it")
+          print(f"{target}: minimum macOS {minimum}, ad-hoc signature: {adhoc}")
+          PY
       - name: Archive
         run: |
           version="${GITHUB_REF_NAME#v}"
+          # A dry run has no tag; a branch ref such as `178/merge` is not a file name.
+          if [ "$DRY_RUN" = true ]; then version=0.0.0-dry-run; fi
           # cargo-binstall's default template: <package>-<target>-v<version>.<ext>, binary inside a folder of that name.
           name="${PACKAGE}-${TARGET}-v${version}"
           ext=""; case "$TARGET" in *windows*) ext=".exe" ;; esac
@@ -135,7 +199,7 @@ jobs:
   attest:
     # SHA256SUMS over every archive and a build-provenance attestation for each (`gh attestation verify`).
     needs: build
-    if: inputs.attest
+    if: inputs.attest && !inputs.dry-run
     runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -159,7 +223,7 @@ jobs:
 
   github-release:
     needs: [build, attest]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
+    if: ${{ !inputs.dry-run && !cancelled() && needs.build.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
     runs-on: ${{ inputs.runs-on || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -211,7 +275,7 @@ jobs:
       PACKAGE: ${{ inputs.package }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-binstall
       - name: Install the released version and run it

@@ -3,4 +3,4 @@ kind: component
 name: "T0 commit"
 tags: [tier]
 lane: Commit
-description: "prek pre-commit hooks (file checks, markdownlint, gitleaks, zizmor, needs). prek run --all-files must pass before a commit. The `dev-flow` hook runs `tierline check` on the flow's wiring."
+description: "prek pre-commit hooks (file checks, markdownlint, gitleaks, zizmor, needs, the tests of the two scripts). prek run --all-files must pass before a commit. The `dev-flow` hook runs `tierline check` on the flow's wiring."
