@@ -14,27 +14,27 @@ together as small tools and apps: checks without a model, documents from specs, 
 
 ### Pinned
 
+- **[tierline](https://github.com/evocaslab/tierline)**: Check a repo's development flow offline: gate tiers, time budgets and wiring. [Docs](https://docs.evocaslab.com/tierline/).
 - **[dossier](https://github.com/evocaslab/dossier)**: Check a repo's dossier: purpose, reasoning, design, contract, trust, help and agent files, by kind. No LLM.
 - **[ui](https://github.com/evocaslab/ui)**: Accessible Vue 3 components, with or without Vuetify. [Docs](https://docs.evocaslab.com/ui/).
+- **[ommascore](https://github.com/evocaslab/ommascore)**: OmmaScore is a checking score: an open standard for quality assurance. [Docs](https://docs.evocaslab.com/ommascore/).
 
-### Standalone tools
+### Standalone projects
 
 - **[tgferry](https://github.com/evocaslab/tgferry)**: Desktop app and CLI that ferries messages between two chats of one Telegram account, by content type, with a dry run, resume and rate-limit backoff.
 - **[machine-stress](https://github.com/evocaslab/machine-stress)**: CPU and GPU stress test for Linux that records power and temperature, with limits that stop the run. [Docs](https://docs.evocaslab.com/machine-stress/).
 - **[brandforge](https://github.com/evocaslab/brandforge)**: Brand assets as code. Builds logos, favicons and lockups from a brand file and checks them for leaks. [Docs](https://docs.evocaslab.com/brandforge/).
 - **[folio](https://github.com/evocaslab/folio)**: Document engine: compose one self-contained HTML page from specs and fragments (overview, brand book, handbook) [Docs](https://docs.evocaslab.com/folio/).
-- **[atlas](https://github.com/evocaslab/atlas)**: Architecture, checked against the code. A YAML model of elements and relations, validated against the code and exported to diagrams, for AI-assisted development.
+- **[atlas](https://github.com/evocaslab/atlas)**: Architecture, checked against the code. A YAML model of elements and relations, validated against the code and exported to diagrams, for AI-assisted development. [Docs](https://docs.evocaslab.com/atlas/).
 - **[uv-upx](https://github.com/evocaslab/uv_upgrade)** (`uv_upgrade`): uv-upx raises the dependency floors in pyproject.toml to the versions uv locks, keeping the file as written.
 - **[Rust crate to workspace](https://github.com/evocaslab/rust_crate_to_workspace)** (`rust_crate_to_workspace`): A bash script that turns a single Rust crate into a Cargo workspace with the crate under rust/.
 
 ### Checkers
 
 - **[public-ready](https://github.com/evocaslab/public-ready)**: Checks whether a repo is ready to go public (licence, runners, e-mails, private names and more). [Docs](https://docs.evocaslab.com/public-ready/).
-- **[tierline](https://github.com/evocaslab/tierline)**: Check a repo's development flow offline: gate tiers, time budgets and wiring. [Docs](https://docs.evocaslab.com/tierline/).
 - **[needs](https://github.com/evocaslab/needs)**: Checks a machine against a repo's needs.yaml, lints it, renders its README table and compares CI.
 - **[pre-commit-just](https://github.com/evocaslab/pre-commit-just)**: A pre-commit and prek hook that formats justfiles and \*.just modules with just --fmt.
 - **[svgward](https://github.com/evocaslab/svgward)**: Checks and sanitises SVG files against an allowlist, so uploaded or embedded images cannot run scripts.
-- **[ommascore](https://github.com/evocaslab/ommascore)**: OmmaScore is a checking score: an open standard for quality assurance.
 
 ### Libraries
 
@@ -44,13 +44,20 @@ together as small tools and apps: checks without a model, documents from specs, 
 - **[App root folder](https://github.com/evocaslab/rs_lib_i_app_root_folder)** (`rs_lib_i_app_root_folder`): app\_root\_folder, a small Rust crate that finds an application's root folder from its executable.
 - **[Path as URI](https://github.com/evocaslab/rs_lib_i_path_as_uri)** (`rs_lib_i_path_as_uri`): path\_as\_uri, a small Rust crate that formats a file path as a file:// URI a terminal can open on click.
 
+### Other
+
+- **[docker-checks](https://github.com/evocaslab/docker-checks)**: Checks Dockerfiles: runtime and build rules, docker build --check and hadolint in one report.
+- **[extension-kit](https://github.com/evocaslab/extension-kit)**: Shared TypeScript packages for browser extensions: app shell, theme, i18n, Nextcloud [Docs](https://docs.evocaslab.com/extension-kit/).
+- **[extension-store](https://github.com/evocaslab/extension-store)**: Signed release format and store for self-hosted browser extensions.
+- **[routes](https://github.com/evocaslab/routes)**: Named routes for Rust web services: one registry of paths, a builder and a literal-count ratchet. [Docs](https://docs.evocaslab.com/routes/).
+
 ### Latest releases
 
-- 2026-12-10: [tierline v0.1.2](https://github.com/evocaslab/tierline/releases/tag/v0.1.2)
-- 2026-12-10: [tgferry v0.2.26](https://github.com/evocaslab/tgferry/releases/tag/v0.2.26)
-- 2026-12-10: [auth v0.8.1](https://github.com/evocaslab/auth/releases/tag/v0.8.1)
-- 2026-12-09: [ommascore v0.1.1](https://github.com/evocaslab/ommascore/releases/tag/v0.1.1)
-- 2026-11-30: [anchor v0.2.0](https://github.com/evocaslab/anchor/releases/tag/v0.2.0)
+- 2026-12-26: [extension-kit v0.7.2](https://github.com/evocaslab/extension-kit/releases/tag/v0.7.2)
+- 2026-12-26: [extension-store v0.2.1](https://github.com/evocaslab/extension-store/releases/tag/v0.2.1)
+- 2026-12-25: [tgferry v0.2.60](https://github.com/evocaslab/tgferry/releases/tag/v0.2.60)
+- 2026-12-25: [keel v0.9.0](https://github.com/evocaslab/keel/releases/tag/v0.9.0)
+- 2026-12-24: [atlas v0.2.0](https://github.com/evocaslab/atlas/releases/tag/v0.2.0)
 
 <!-- projects:end -->
 
