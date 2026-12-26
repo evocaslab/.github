@@ -43,6 +43,25 @@ not run fails the run.
 into a root `osv-scanner.toml`, with a reason and an `ignoreUntil` date at most 90 days ahead; secrets are never
 accepted.
 
+## Mutation tests
+
+[rust-mutants.yml](.github/workflows/rust-mutants.yml) is a reusable workflow for public Rust repos: `cargo mutants`
+changes the code in small steps and runs the tests, split over parallel hosted runners. A change that no test notices is
+a missing test; the run's summary lists them. It uses no secret and a read-only token. Run it nightly on the changed
+lines, or by hand on all code; never as a required check of a merge. Pin the full commit SHA of this repo:
+
+```yaml
+name: mutants
+on:
+  schedule: [{ cron: "17 2 * * *" }]
+permissions: {}
+jobs:
+  mutants:
+    uses: evocaslab/.github/.github/workflows/rust-mutants.yml@<sha> # main
+    permissions: { contents: read }
+    with: { since: "26 hours ago", shards: 2 } # no `since`: all code
+```
+
 ## Release kit
 
 Reusable workflows (`workflow_call`) that publish a tool from a pushed version tag. Each verifies that the tag equals
