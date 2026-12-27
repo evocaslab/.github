@@ -24,7 +24,9 @@ Dependabot keeps the action pins and hook revisions current (7-day cooldown).
 ## Shared gate
 
 The composite action [actions/gate](actions/gate/action.yml) checks out the triggering commit, installs what the
-repo's `needs.yaml` asks for, runs `just q-check` and writes `ci-summary.json` (stage times, cache hits, JUnit totals).
+repo's `needs.yaml` asks for, runs the repo's own `just ci-setup` when that recipe exists, then
+`just q-check`, and writes `ci-summary.json` (stage times, cache hits, JUnit totals and each test's name, time and
+result, without messages or output).
 The caller pins it by full commit SHA. With `sensitive: true` it refuses GitHub-hosted runners, keeps every log and
 report in the runner's `/cache` mount and prints counts only.
 

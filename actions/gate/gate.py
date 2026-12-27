@@ -27,10 +27,14 @@ import yaml
 from defusedxml import ElementTree
 
 TOOLS: Final = {"just": "rust-just==1.59.0", "prek": "prek==0.6.1"}
+MAX_TESTS: Final = 20_000  # per summary; a test case is about 150 bytes, the collector reads at most 8 MB
 
 
 def setup(hits: dict[str, bool]) -> None:
-    manifest = cast("dict[str, list[dict[str, object]]]", yaml.safe_load(Path("needs.yaml").read_text()))
+    manifest = cast(
+        "dict[str, list[dict[str, object]]]",
+        yaml.load(Path("needs.yaml").read_text(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)),  # noqa: S506  # a safe loader, the C one when built
+    )
     tools = {"just"}
     packages: set[str] = set()
     for need in manifest["needs"]:
@@ -52,7 +56,14 @@ def setup(hits: dict[str, bool]) -> None:
             hits[tool] = subprocess.run([*install, "--offline"], check=False).returncode == 0
             if not hits[tool]:
                 _ = subprocess.run(install, check=True)
+    repo_setup()
     _ = subprocess.run(["needs", "check", "--context", "ci"], check=True)
+
+
+def repo_setup() -> None:
+    """Run the repo's own CI setup (browsers, pnpm install, extra tools) before the needs check that expects them."""
+    if subprocess.run(["just", "--show", "ci-setup"], capture_output=True, check=False).returncode == 0:
+        _ = subprocess.run(["just", "ci-setup"], check=True)
 
 
 def report_counts(report: Path) -> dict[str, int]:
@@ -77,12 +88,39 @@ def report_counts(report: Path) -> dict[str, int]:
     return totals
 
 
-def junit(directory: Path) -> tuple[dict[str, int], bool]:
+def report_tests(report: Path) -> list[dict[str, object]]:
+    """Return one entry per test case: suite, classname, name, seconds, status. No messages or output."""
+    root = ElementTree.parse(report).getroot()
+    tests: list[dict[str, object]] = []
+    for suite in root.iter("testsuite") if root is not None else ():
+        for case in suite.findall("testcase"):
+            tags = {child.tag for child in case}
+            status = "pass"
+            for tag, name in (("skipped", "skip"), ("flakyFailure", "flaky"), ("failure", "fail"), ("error", "error")):
+                status = name if tag in tags else status
+            try:
+                seconds: float | None = float(case.get("time", ""))
+            except ValueError:
+                seconds = None
+            tests.append(
+                {
+                    "suite": suite.get("name", "")[:300],
+                    "classname": case.get("classname", "")[:300],
+                    "name": case.get("name", "")[:300],
+                    "seconds": seconds if seconds is not None and 0 <= seconds < float("inf") else None,
+                    "status": status,
+                }
+            )
+    return tests
+
+
+def junit(directory: Path, tests: list[dict[str, object]]) -> tuple[dict[str, int], bool]:
     totals: dict[str, int] = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
     valid = True
     for report in directory.rglob("*.xml"):
         try:
             counts = report_counts(report)
+            tests.extend(report_tests(report)[: max(0, MAX_TESTS - len(tests))])
         except (OSError, ValueError, ParseError) as error:
             print(error, file=sys.stderr)
             valid = False
@@ -124,12 +162,20 @@ def main() -> int:
         stages.append({"name": name, "seconds": round(time.monotonic() - start, 3), "exit_code": status})
         if status:
             break
-    totals, valid = junit(directory)
+    tests: list[dict[str, object]] = []
+    totals, valid = junit(directory, tests)
     failure = stages[-1]["name"] if status else None
     if not valid and not status:
         status = 1
         failure = "junit"
-    data = {"stages": stages, "cache_hits": hits, "junit": totals, "exit_code": status, "failure_class": failure}
+    data = {
+        "stages": stages,
+        "cache_hits": hits,
+        "junit": totals,
+        "exit_code": status,
+        "failure_class": failure,
+        "tests": tests,
+    }
     _ = (report / "ci-summary.json").write_text(json.dumps(data) + "\n")
     counts = " ".join(f"{key}={value}" for key, value in totals.items())
     _ = (report / "counts.txt").write_text(f"Gate exit={status} stages={len(stages)} {counts}\n")
