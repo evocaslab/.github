@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ !github.event.repository.private && 'ubuntu-latest' || fromJSON(vars.RUNNER) }}
     timeout-minutes: 120
     steps:
-      - uses: evocaslab/.github/actions/gate@dc570388b1d6a81ae5cc41cf3f1615149916a88c # v1
+      - uses: evocaslab/.github/actions/gate@c42dbf6ace06d702e999b5c6b2368b65a7e3681c # v1
         with:
           sensitive: ${{ github.event.repository.private }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
