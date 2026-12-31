@@ -40,6 +40,10 @@ class InputTest(unittest.TestCase):
         left = ["tests/golden/x/.github/workflows/ci.yml", "tests/action.yml", ".github/pull_request_template.md"]
         self.assertEqual(scan.workflow_inputs([*kept, *left]), kept)
 
+    def test_lockfiles_are_found_in_any_folder(self) -> None:
+        kept = ["requirements.txt", "app/requirements.txt", "web/pnpm-lock.yaml"]
+        self.assertEqual(scan.lock_inputs([*kept, "app/requirements.in", "docs/requirements.txt.md"]), kept)
+
 
 class SarifTest(unittest.TestCase):
     def test_a_secret_result_keeps_no_snippet_author_or_message(self) -> None:
