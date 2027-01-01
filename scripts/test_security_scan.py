@@ -173,6 +173,18 @@ class ScanTest(unittest.TestCase):
                 with self.assertRaisesRegex(scan.NotCheckedError, "exit 1 but no result"):
                     scan.scan_osv(root / "osv-scanner", root, root / "empty.toml")
 
+    def test_write_samples_refuses_when_git_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(scan, "command", return_value=(1, "")):
+                with self.assertRaisesRegex(scan.NotCheckedError, "could not build the sample repo"):
+                    scan.write_samples(Path(tmp))
+
+    def test_a_tool_that_times_out_is_not_checked(self) -> None:
+        expired = scan.subprocess.TimeoutExpired(["git"], 1)
+        with mock.patch.object(scan.subprocess, "run", side_effect=expired):
+            with self.assertRaisesRegex(scan.NotCheckedError, "timed out"):
+                scan.command(["git"], Path.cwd())
+
 
 class MainTest(unittest.TestCase):
     def test_main_fails_and_skips_sarif_when_scanner_misses_sample(self) -> None:

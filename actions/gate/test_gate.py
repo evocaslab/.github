@@ -71,11 +71,11 @@ class MainTest(unittest.TestCase):
 
 
 def run_gate(
-    base: Path, counts: str, extra: dict[str, str] | None = None
+    base: Path, counts: str | None, extra: dict[str, str] | None = None
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """Run run.sh on a local repo with a stand-in `uv` that reports `counts`; return it and the job summary.
 
-    `extra` overrides the environment of run.sh.
+    With `counts` None the stand-in writes no `counts.txt`. `extra` overrides the environment of run.sh.
     """
     env = {"PATH": os.environ["PATH"], "HOME": str(base), "GIT_CONFIG_NOSYSTEM": "1"}
     origin = base / "owner" / "repo.git"
@@ -86,11 +86,8 @@ def run_gate(
     head = subprocess.run([*git, "rev-parse", "HEAD"], env=env, check=True, capture_output=True, text=True)
     uv = base / ".local" / "bin" / "uv"
     uv.parent.mkdir(parents=True)
-    _ = uv.write_text(
-        "#!/bin/sh\n"
-        'echo {} >"$REPORT/ci-summary.json"\n'
-        f"echo '{counts}' >\"$REPORT/counts.txt\"\n"
-    )
+    report = "" if counts is None else f"echo '{counts}' >\"$REPORT/counts.txt\"\n"
+    _ = uv.write_text(f'#!/bin/sh\necho {{}} >"$REPORT/ci-summary.json"\n{report}')
     uv.chmod(0o755)
     workspace = base / "workspace"
     workspace.mkdir()
@@ -123,6 +120,21 @@ class CountsTest(unittest.TestCase):
                 self.assertEqual(done.returncode, code, done.stderr)
                 shown = f"{counts}\n" if code == 0 else ""
                 self.assertEqual((done.stdout, summary), (shown, shown))
+
+    def test_a_zero_exit_without_counts_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done, summary = run_gate(Path(tmp), None)
+            self.assertEqual((done.returncode, done.stdout, summary), (1, "", ""), done.stderr)
+
+    def test_a_failed_checkout_is_reported_as_a_bootstrap_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            done, summary = run_gate(base, "Gate exit=0 stages=2", {"GITHUB_SHA": "0" * 40})
+            line = f"Gate exit={done.returncode} stages=1\n"
+            self.assertNotEqual(done.returncode, 0)
+            self.assertEqual((done.stdout, summary), (line, line), done.stderr)
+            data = json.loads((base / "gate" / "ci-summary.json").read_text())
+            self.assertEqual(data["failure_class"], "bootstrap")
 
 
 class SensitiveTest(unittest.TestCase):
