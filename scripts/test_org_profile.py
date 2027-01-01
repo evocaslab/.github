@@ -5,7 +5,13 @@
 # ///
 """Tests of org_profile.py."""
 
+import contextlib
+import io
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import org_profile
 
@@ -46,6 +52,37 @@ class ProfileTest(unittest.TestCase):
             org_profile.block({"sections": []})
         with self.assertRaises(ValueError):
             org_profile.replaced("no markers", "x")
+
+    def test_missing_or_none_release_is_skipped(self) -> None:
+        without_release = {k: v for k, v in TOOL.items() if k != "release"}
+        for tool in (without_release, TOOL | {"release": None}):
+            found = org_profile.block(data(tool))
+            self.assertNotIn("Latest releases", found)
+
+    def test_main_returns_nonzero_and_leaves_readme_unchanged_on_bad_input(self) -> None:
+        original = f"# Lab\n\n{org_profile.BEGIN}\nold\n{org_profile.END}\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            readme = root / "README.md"
+            readme.write_text(original, encoding="utf-8")
+            missing = root / "missing.json"
+            bad = root / "tools.json"
+            cases: list[tuple[Path, str | None]] = [
+                (missing, None),
+                (bad, "{not json"),
+                (bad, "{}"),
+                (bad, "[]"),
+            ]
+            for source, content in cases:
+                if content is not None:
+                    source.write_text(content, encoding="utf-8")
+                stderr = io.StringIO()
+                argv = ["org_profile.py", "--from", str(source), "--readme", str(readme)]
+                with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(stderr):
+                    code = org_profile.main()
+                self.assertEqual(code, 1)
+                self.assertIn("org_profile:", stderr.getvalue())
+                self.assertEqual(readme.read_text(encoding="utf-8"), original)
 
 
 if __name__ == "__main__":
