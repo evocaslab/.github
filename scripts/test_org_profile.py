@@ -53,6 +53,17 @@ class ProfileTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             org_profile.replaced("no markers", "x")
 
+    def test_reversed_or_duplicate_markers_stop(self) -> None:
+        begin, end = org_profile.BEGIN, org_profile.END
+        cases = {
+            "end before begin": f"{end}\nold\n{begin}\n",
+            "two begin markers": f"{begin}\n{begin}\nold\n{end}\n",
+            "two end markers": f"{begin}\nold\n{end}\n{end}\n",
+        }
+        for name, readme in cases.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                org_profile.replaced(readme, "x")
+
     def test_missing_or_none_release_is_skipped(self) -> None:
         without_release = {k: v for k, v in TOOL.items() if k != "release"}
         for tool in (without_release, TOOL | {"release": None}):
