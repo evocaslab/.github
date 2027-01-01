@@ -24,14 +24,16 @@ Dependabot keeps the action pins and hook revisions current (7-day cooldown).
 ## Shared gate
 
 The composite action [actions/gate](actions/gate/action.yml) checks out the triggering commit, installs `just`, `prek`
-and (on GitHub-hosted runners) the `apt` packages `needs.yaml` asks for, runs the repo's own `just ci-setup` when that
-recipe exists, checks `needs check --context ci`, then runs `just q-check`, and writes `ci-summary.json` (stage times, cache hits, JUnit totals and each test's name, time and
-result, without messages or output).
+when required for `ci` in `needs.yaml`, and (on GitHub-hosted runners) the `apt` packages `needs.yaml` asks for, runs
+the repo's own `just ci-setup` when that recipe exists, checks `needs check --context ci`, then runs `just q-check`, and
+writes `ci-summary.json` (stage times, cache hits, JUnit totals and each test's name, time and result, without messages
+or output).
 The caller pins it by full commit SHA. With `sensitive: true` it refuses GitHub-hosted runners, keeps every log and
 report in the runner's `/cache` mount and prints counts only.
 
 [workflow-templates/gate.yml](workflow-templates/gate.yml) is the caller to copy. It runs public repos on
-`ubuntu-latest` and private ones, always sensitive, on the runners named by the repository variable `RUNNER`.
+`ubuntu-latest` and private ones, always sensitive, on the runners named by the repository variable `RUNNER` (valid
+JSON, e.g. `["self-hosted", "linux"]` or `"my-runner"`).
 
 ## Security check
 
