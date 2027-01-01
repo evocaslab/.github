@@ -1,0 +1,155 @@
+# Reusable workflow: mutation test of a public Rust repo (cargo-mutants), split over parallel hosted runners.
+# It changes the code one small step at a time and runs the tests: a change that no test notices is a missing test.
+# Call it from a short nightly workflow of the repo itself (README of this repo, "Mutation tests"), never as a required
+# check of a merge: a full run costs many builds. The caller's repo is tested, nothing else: GitHub's hosted runners are
+# free for a public repo's own project, not for other code.
+# No secrets, a read-only token, a time limit on every job, actions pinned by full commit SHA (the tag in the comment).
+name: rust-mutants
+
+on:
+  workflow_call:
+    inputs:
+      since:
+        description: Mutate only the Rust lines changed since this git date (`26 hours ago`); empty means all code.
+        type: string
+        default: ""
+      shards:
+        description: Number of parallel jobs, 1 to 16. Each one builds the repo once before it starts.
+        type: number
+        default: 4
+      jobs:
+        description: Mutants tested at the same time inside one job; the runner has 4 CPUs.
+        type: number
+        default: 2
+      timeout-minutes:
+        description: Time limit of one shard. A shard that reaches it fails the run.
+        type: number
+        default: 45
+      fail-on-missed:
+        description: A mutant that no test notices fails the run; false only reports it.
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  plan:
+    # The shard list, or an empty one when no Rust line changed: then no runner starts for nothing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      base: ${{ steps.plan.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          SINCE: ${{ inputs.since }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          if ! [[ "$SHARDS" =~ ^([1-9]|1[0-6])$ ]]; then
+            echo "shards must be 1 to 16, not ${SHARDS}" >&2
+            exit 1
+          fi
+          base=""
+          if [ -n "$SINCE" ]; then
+            base="$(git rev-list -1 --first-parent --before="$SINCE" HEAD)"
+            if [ -z "$base" ]; then
+              echo "no commit is older than '${SINCE}'" >&2
+              exit 1
+            fi
+            if git diff --quiet "$base" HEAD -- '*.rs'; then
+              echo "No Rust line changed since ${base}: nothing to mutate." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "shards=[]" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "base=${base}" >>"$GITHUB_OUTPUT"
+          echo "shards=$(jq -nc --argjson n "$SHARDS" '[range($n)]')" >>"$GITHUB_OUTPUT"
+
+  mutate:
+    name: mutate (${{ matrix.shard }})
+    needs: plan
+    if: needs.plan.outputs.shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Mutate
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          JOBS: ${{ inputs.jobs }}
+          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+        run: |
+          args=(--shard "$SHARD" --jobs "$JOBS" --no-shuffle --output "$RUNNER_TEMP/out")
+          if [ -n "$BASE" ]; then
+            git diff "$BASE" HEAD -- '*.rs' >"$RUNNER_TEMP/changed.diff"
+            args+=(--in-diff "$RUNNER_TEMP/changed.diff")
+          fi
+          code=0
+          cargo mutants "${args[@]}" || code=$?
+          # 2: a mutant was missed, 3: one ran into its timeout. Both are results, judged once in `report`.
+          # Anything else (the unmutated tests fail, a usage error) is a broken run.
+          case "$code" in 0 | 2 | 3) ;; *) exit "$code" ;; esac
+          mkdir -p "$RUNNER_TEMP/result"
+          # A shard without a mutant of its own writes no outcome file.
+          outcomes="$RUNNER_TEMP/out/mutants.out/outcomes.json"
+          if [ -f "$outcomes" ]; then
+            jq '{total_mutants, caught, missed, timeout, unviable}' "$outcomes" >"$RUNNER_TEMP/result/counts.json"
+            cp "$RUNNER_TEMP/out/mutants.out/missed.txt" "$RUNNER_TEMP/result/missed.txt"
+          else
+            echo '{}' >"$RUNNER_TEMP/result/counts.json"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-${{ matrix.shard }}
+          path: ${{ runner.temp }}/result
+          if-no-files-found: error
+          retention-days: 7
+
+  report:
+    # One answer for all shards: the counts and the missed mutants. A shard that failed has already failed the run.
+    needs: [plan, mutate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutants-*
+          path: results
+      - name: Counts and missed mutants
+        env:
+          FAIL_ON_MISSED: ${{ inputs.fail-on-missed }}
+        run: |
+          counts="$(jq -s 'def sum(f): map(f // 0) | add;
+            {mutants: sum(.total_mutants), caught: sum(.caught), missed: sum(.missed), timeout: sum(.timeout),
+             unviable: sum(.unviable)}' results/*/counts.json)"
+          missed="$(jq .missed <<<"$counts")"
+          {
+            echo "### Mutation test"
+            jq -r 'to_entries | map("\(.key) \(.value)") | join(", ")' <<<"$counts"
+            if [ "$missed" -gt 0 ]; then
+              printf '\nNo test notices these changes:\n\n```text\n'
+              cat results/*/missed.txt
+              printf '```\n'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$missed" -gt 0 ] && [ "$FAIL_ON_MISSED" = true ]; then exit 1; fi
