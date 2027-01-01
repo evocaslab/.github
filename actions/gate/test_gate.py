@@ -140,6 +140,20 @@ class SensitiveTest(unittest.TestCase):
             self.assertEqual((done.returncode, done.stdout, summary), (1, "", ""))
             self.assertFalse(marker.exists())
 
+    def test_sensitive_mode_refuses_self_hosted_without_a_cache_mount(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            marker = base / "mkdir-ran"
+            stubs = base / "bin"
+            stubs.mkdir()
+            for name, script in (("mkdir", f": >'{marker}'"), ("mountpoint", "exit 1")):
+                _ = (stubs / name).write_text(f"#!/bin/sh\n{script}\n")
+                (stubs / name).chmod(0o755)
+            extra = {"SENSITIVE": "true", "HOST": "self-hosted", "PATH": f"{stubs}:{os.environ['PATH']}"}
+            done, summary = run_gate(base, "Gate exit=0 stages=2", extra)
+            self.assertEqual((done.returncode, done.stdout, summary), (1, "", ""))
+            self.assertFalse(marker.exists())
+
 
 if __name__ == "__main__":
     _ = unittest.main()
