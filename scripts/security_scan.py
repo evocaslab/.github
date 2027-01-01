@@ -248,7 +248,14 @@ def allow_problems(text: str, today: date) -> list[str]:
     except tomllib.TOMLDecodeError:
         return ["not valid TOML"]
     problems = [f"only IgnoredVulns is allowed, not {key}" for key in sorted(set(data) - {"IgnoredVulns"})]
-    for number, entry in enumerate(data.get("IgnoredVulns", []), start=1):
+    entries = data.get("IgnoredVulns", [])
+    if not isinstance(entries, list):
+        problems.append("IgnoredVulns must be [[IgnoredVulns]] tables")
+        return problems
+    for number, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            problems.append(f"entry {number}: must be a [[IgnoredVulns]] table")
+            continue
         until = entry.get("ignoreUntil")
         if isinstance(until, datetime):
             until = until.date()

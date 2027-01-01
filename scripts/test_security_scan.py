@@ -5,7 +5,11 @@
 # ///
 """Tests of security_scan.py (no network: the scanners themselves prove themselves in every run)."""
 
+import contextlib
 import io
+import json
+import sys
+import tarfile
 import tempfile
 import unittest
 from datetime import date
@@ -33,6 +37,14 @@ class AllowTest(unittest.TestCase):
             '[[IgnoredVulns]]\nid = "a"\nignoreUntil = 2026-12-01\n',
             "[[PackageOverrides]]\nignore = true\n",
             "not toml [",
+        ):
+            self.assertNotEqual(self.problems(body), [], body)
+
+    def test_non_table_ignored_vulns_fail(self) -> None:
+        for body in (
+            '[IgnoredVulns]\nid = "a"\nreason = "r"\nignoreUntil = 2026-12-01\n',
+            'IgnoredVulns = ["GHSA-x"]\n',
+            "IgnoredVulns = 1\n",
         ):
             self.assertNotEqual(self.problems(body), [], body)
 
@@ -80,6 +92,18 @@ class SarifTest(unittest.TestCase):
         self.assertEqual(results[0]["level"], "error")
         self.assertNotIn("level", results[1])
 
+    def test_read_sarif_rejects_malformed_or_incomplete_output(self) -> None:
+        for text in ("not json", "{}", '{"runs": []}', '{"runs": [{}]}', "[]"):
+            with self.assertRaisesRegex(scan.NotCheckedError, "not SARIF"):
+                scan.read_sarif(text)
+
+    def test_load_kev_returns_none_on_network_or_schema_errors(self) -> None:
+        with mock.patch.object(scan.urllib.request, "urlopen", side_effect=OSError("offline")):
+            self.assertIsNone(scan.load_kev())
+        for payload in (b"not json", b"{}", b'{"vulnerabilities":[{}]}', b'{"vulnerabilities":[1]}'):
+            with mock.patch.object(scan.urllib.request, "urlopen", return_value=io.BytesIO(payload)):
+                self.assertIsNone(scan.load_kev())
+
 
 class InstallTest(unittest.TestCase):
     def test_install_rejects_non_github_url(self) -> None:
@@ -116,6 +140,102 @@ class ScanTest(unittest.TestCase):
                     with self.assertRaisesRegex(scan.NotCheckedError, "whole history"):
                         scan.scan_gitleaks(root / "gitleaks", root)
                 cmd.assert_called_once_with(["git", "rev-parse", "--is-shallow-repository"], root)
+
+    def test_scan_osv_rejects_exit_1_with_empty_results(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with (
+                mock.patch.object(scan, "tracked", return_value=["requirements.txt"]),
+                mock.patch.object(scan, "command", return_value=(1, '{"runs":[{"results":[]}]}')),
+            ):
+                with self.assertRaisesRegex(scan.NotCheckedError, "exit 1 but no result"):
+                    scan.scan_osv(root / "osv-scanner", root, root / "empty.toml")
+
+
+class MainTest(unittest.TestCase):
+    def test_main_fails_and_skips_sarif_when_scanner_misses_sample(self) -> None:
+        for bad_proof in (None, {"runs": [{"results": []}]}):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                repo = base / "repo"
+                repo.mkdir()
+                out = base / "out"
+                scanned: list[str] = []
+
+                def fake_run(
+                    tool: str,
+                    _binary: Path,
+                    target: Path,
+                    _config: Path,
+                    *,
+                    repo: Path = repo,
+                    scanned: list[str] = scanned,
+                    missed: scan.Sarif | None = bad_proof,
+                ) -> scan.Sarif | None:
+                    if target != repo:
+                        return missed if tool == "osv-scanner" else {"runs": [{"results": [{"ruleId": "x"}]}]}
+                    scanned.append(tool)
+                    return None
+
+                stdout = io.StringIO()
+                with (
+                    mock.patch.object(sys, "argv", ["security_scan.py", "--out", str(out)]),
+                    mock.patch.object(scan.Path, "cwd", return_value=repo),
+                    mock.patch.object(scan, "write_samples"),
+                    mock.patch.object(scan, "install", side_effect=lambda tool, _pin, work: work / tool),
+                    mock.patch.object(scan, "run_scanner", side_effect=fake_run),
+                    contextlib.redirect_stdout(stdout),
+                ):
+                    code = scan.main()
+
+                self.assertEqual(code, 1)
+                self.assertIn("not checked  osv-scanner  it did not find the known-bad sample", stdout.getvalue())
+                self.assertFalse((out / "osv-scanner.sarif").exists())
+                self.assertEqual(scanned, ["zizmor", "gitleaks"])
+                for tool in ("zizmor", "gitleaks"):
+                    sarif = json.loads((out / f"{tool}.sarif").read_text())
+                    self.assertEqual(sarif["runs"][0]["automationDetails"], {"id": f"security/{tool}/"})
+
+    def test_main_handles_tool_errors_and_continues_remaining_tools(self) -> None:
+        for error, error_name in ((OSError("secret detail"), "OSError"), (tarfile.TarError("corrupt"), "TarError")):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                repo = base / "repo"
+                repo.mkdir()
+                out = base / "out"
+
+                def fake_install(
+                    tool: str, _pin: dict[str, str], work: Path, *, failure: Exception = error
+                ) -> Path:
+                    if tool == "osv-scanner":
+                        raise failure
+                    return work / tool
+
+                def fake_run(
+                    tool: str, _binary: Path, target: Path, _config: Path, *, repo: Path = repo
+                ) -> scan.Sarif | None:
+                    if target != repo:
+                        return {"runs": [{"results": [{"ruleId": "x"}]}]}
+                    return scan.empty_sarif(tool)
+
+                stdout = io.StringIO()
+                with (
+                    mock.patch.object(sys, "argv", ["security_scan.py", "--out", str(out)]),
+                    mock.patch.object(scan.Path, "cwd", return_value=repo),
+                    mock.patch.object(scan, "write_samples"),
+                    mock.patch.object(scan, "install", side_effect=fake_install),
+                    mock.patch.object(scan, "run_scanner", side_effect=fake_run),
+                    contextlib.redirect_stdout(stdout),
+                ):
+                    code = scan.main()
+
+                output = stdout.getvalue()
+                self.assertEqual(code, 1)
+                self.assertFalse((out / "osv-scanner.sarif").exists())
+                self.assertIn(f"not checked  osv-scanner  {error_name}\n", output)
+                self.assertNotIn(str(error), output)
+                for tool in ("zizmor", "gitleaks"):
+                    self.assertTrue((out / f"{tool}.sarif").exists())
 
 
 if __name__ == "__main__":
