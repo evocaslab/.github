@@ -54,6 +54,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^scripts/(test_)?security_scan\.py$
+    -   id: gate-test
+        name: gate action tests
+        entry: env PYTHONDONTWRITEBYTECODE=1 uv run --script actions/gate/test_gate.py
+        language: system
+        pass_filenames: false
+        files: ^actions/gate/(test_)?gate\.py$
     -   id: needs-lint
         name: needs.yaml is valid
         entry: needs lint
