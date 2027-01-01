@@ -51,7 +51,7 @@ unset TOKEN
 git init -q 3>&-
 git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" 3>&-
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
-    git fetch --quiet --no-tags origin "${GITHUB_SHA}" 3>&-
+    git fetch --quiet --tags origin "${GITHUB_SHA}" '+refs/heads/*:refs/remotes/origin/*' 3>&-
 unset auth
 git checkout --quiet --detach "${GITHUB_SHA}" 3>&-
 

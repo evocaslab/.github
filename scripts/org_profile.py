@@ -59,7 +59,14 @@ def entry(tool: dict[str, Any]) -> str:
 
 def latest(tools: list[dict[str, Any]]) -> list[str]:
     released = sorted(
-        (t for t in tools if t.get("released_at") and url(t.get("release_url")) and _TAG.fullmatch(str(t.get("release")))),
+        (
+            t
+            for t in tools
+            if t.get("released_at")
+            and url(t.get("release_url"))
+            and isinstance(t.get("release"), str)
+            and _TAG.fullmatch(t["release"])
+        ),
         key=lambda t: str(t["released_at"]),
         reverse=True,
     )

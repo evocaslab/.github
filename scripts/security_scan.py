@@ -35,7 +35,10 @@ from typing import Any
 
 PINS = Path(__file__).resolve().with_name("security-tools.toml")
 LOCKFILES = frozenset(
-    {"uv.lock", "pnpm-lock.yaml", "Cargo.lock", "package-lock.json", "yarn.lock", "poetry.lock", "bun.lock"}
+    {
+        "uv.lock", "pnpm-lock.yaml", "Cargo.lock", "package-lock.json", "yarn.lock", "poetry.lock", "bun.lock",
+        "requirements.txt",
+    }
 )
 ALLOW_FILE = "osv-scanner.toml"
 MAX_ALLOW_DAYS = 90
@@ -108,8 +111,13 @@ def empty_sarif(tool: str) -> Sarif:
 # --- the three scanners -------------------------------------------------------------------------------------------
 
 
+def lock_inputs(files: list[str]) -> list[str]:
+    """Return the lockfiles, in any folder: the workflow template starts a scan for a nested one too."""
+    return [p for p in files if Path(p).name in LOCKFILES]
+
+
 def scan_osv(binary: Path, root: Path, config: Path) -> Sarif | None:
-    locks = [p for p in tracked(root) if Path(p).name in LOCKFILES or p == "requirements.txt"]
+    locks = lock_inputs(tracked(root))
     if not locks:
         return None
     cmd = [str(binary), "scan", "source", "--format", "sarif", f"--config={config}", "--no-call-analysis=go"]
@@ -240,7 +248,14 @@ def allow_problems(text: str, today: date) -> list[str]:
     except tomllib.TOMLDecodeError:
         return ["not valid TOML"]
     problems = [f"only IgnoredVulns is allowed, not {key}" for key in sorted(set(data) - {"IgnoredVulns"})]
-    for number, entry in enumerate(data.get("IgnoredVulns", []), start=1):
+    entries = data.get("IgnoredVulns", [])
+    if not isinstance(entries, list):
+        problems.append("IgnoredVulns must be [[IgnoredVulns]] tables")
+        return problems
+    for number, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            problems.append(f"entry {number}: must be a [[IgnoredVulns]] table")
+            continue
         until = entry.get("ignoreUntil")
         if isinstance(until, datetime):
             until = until.date()
@@ -263,7 +278,8 @@ def write_samples(root: Path) -> None:
         "on: pull_request_target\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
         '      - run: echo "${{ github.event.pull_request.title }}"\n'
     )
-    (root / "requirements.txt").write_text("jinja2==2.4.1\n")
+    (root / "app").mkdir()  # not at the root: the scan must find a nested file
+    (root / "app" / "requirements.txt").write_text("jinja2==2.4.1\n")
     token = "ghp_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
     (root / "sample.txt").write_text(f'token = "{token}"\n')
     identity = ["-c", "user.name=selftest", "-c", "user.email=selftest@localhost", "-c", "commit.gpgsign=false"]

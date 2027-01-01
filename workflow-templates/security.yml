@@ -20,6 +20,9 @@ on:
       - "**/requirements.txt"
       - ".github/workflows/**"
       - "**/action.yml"
+      - "**/action.yaml"
+      - ".github/dependabot.yml"
+      - ".github/dependabot.yaml"
       - "osv-scanner.toml"
   pull_request:
     paths:
@@ -33,6 +36,9 @@ on:
       - "**/requirements.txt"
       - ".github/workflows/**"
       - "**/action.yml"
+      - "**/action.yaml"
+      - ".github/dependabot.yml"
+      - ".github/dependabot.yaml"
       - "osv-scanner.toml"
   workflow_dispatch:
 
