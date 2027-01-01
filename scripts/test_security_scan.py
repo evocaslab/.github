@@ -141,6 +141,28 @@ class ScanTest(unittest.TestCase):
                         scan.scan_gitleaks(root / "gitleaks", root)
                 cmd.assert_called_once_with(["git", "rev-parse", "--is-shallow-repository"], root)
 
+    def test_scan_gitleaks_rejects_nonzero_exit_or_missing_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # exit 2 leaves a valid report behind, so only the exit code can refuse it
+            for code, writes in ((2, True), (0, False)):
+
+                def fake_command(
+                    cmd: list[str], _cwd: Path, code: int = code, writes: bool = writes
+                ) -> tuple[int, str]:
+                    if cmd[0] == "git":
+                        return 0, "false\n"
+                    if writes:
+                        _ = Path(cmd[cmd.index("-r") + 1]).write_text('{"runs":[{"results":[]}]}')
+                    return code, ""
+
+                with (
+                    self.subTest(code=code),
+                    mock.patch.object(scan, "command", side_effect=fake_command),
+                    self.assertRaisesRegex(scan.NotCheckedError, f"exit {code}"),
+                ):
+                    scan.scan_gitleaks(root / "gitleaks", root)
+
     def test_scan_osv_rejects_exit_1_with_empty_results(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
