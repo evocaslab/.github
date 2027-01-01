@@ -9,6 +9,8 @@
 """Tests of gate.py and run.sh (no network, nothing is installed)."""
 
 import contextlib
+import io
+import json
 import os
 import subprocess
 import tempfile
@@ -36,8 +38,45 @@ class AptNameTest(unittest.TestCase):
                     run.assert_not_called()
 
 
-def run_gate(base: Path, counts: str) -> tuple[subprocess.CompletedProcess[str], str]:
-    """Run run.sh on a local repo with a stand-in `uv` that reports `counts`; return it and the job summary."""
+class MainTest(unittest.TestCase):
+    def run_main(self, tmp: str, xml: str | None = None) -> tuple[int, str, str]:
+        """Run main() in `tmp`, with `xml` as a JUnit report; return the status, failure class and counts line."""
+        report = Path(tmp) / "report"
+        (report / "junit").mkdir(parents=True)
+        if xml is not None:
+            _ = (report / "junit" / "report.xml").write_text(xml)
+        env = {"REPORT": str(report), "BOOTSTRAP_SECONDS": "0", "HOST": "github-hosted"}
+        with mock.patch.dict(os.environ, env), contextlib.chdir(tmp), contextlib.redirect_stderr(io.StringIO()):
+            status = gate.main()
+        data = json.loads((report / "ci-summary.json").read_text())
+        return status, data["failure_class"], (report / "counts.txt").read_text()
+
+    def test_malformed_or_negative_junit_fails_a_passing_gate(self) -> None:
+        for xml in ("<testsuite", '<testsuite tests="-1"/>'):
+            with (
+                self.subTest(xml),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(gate, "setup"),
+                mock.patch.object(gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)),
+            ):
+                status, failure, _ = self.run_main(tmp, xml)
+                self.assertEqual((status, failure), (1, "junit"))
+
+    def test_invalid_needs_yaml_is_recorded_as_a_setup_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            _ = (Path(tmp) / "needs.yaml").write_text("needs: [\n")
+            status, failure, counts = self.run_main(tmp)
+            self.assertEqual((status, failure), (1, "setup"))
+            self.assertTrue(counts.startswith("Gate exit=1 "), counts)
+
+
+def run_gate(
+    base: Path, counts: str, extra: dict[str, str] | None = None
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    """Run run.sh on a local repo with a stand-in `uv` that reports `counts`; return it and the job summary.
+
+    `extra` overrides the environment of run.sh.
+    """
     env = {"PATH": os.environ["PATH"], "HOME": str(base), "GIT_CONFIG_NOSYSTEM": "1"}
     origin = base / "owner" / "repo.git"
     origin.mkdir(parents=True)
@@ -70,6 +109,7 @@ def run_gate(base: Path, counts: str) -> tuple[subprocess.CompletedProcess[str],
         "GITHUB_RUN_ATTEMPT": "1",
         "GITHUB_STEP_SUMMARY": str(summary),
     }
+    env |= extra or {}
     done = subprocess.run(["bash", str(RUN_SH)], cwd=workspace, env=env, check=False, capture_output=True, text=True)
     return done, summary.read_text()
 
@@ -83,6 +123,22 @@ class CountsTest(unittest.TestCase):
                 self.assertEqual(done.returncode, code, done.stderr)
                 shown = f"{counts}\n" if code == 0 else ""
                 self.assertEqual((done.stdout, summary), (shown, shown))
+
+
+class SensitiveTest(unittest.TestCase):
+    def test_sensitive_mode_refuses_a_github_hosted_runner(self) -> None:
+        # Two guards refuse this; the stub `mkdir` shows that nothing ran past them.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            marker = base / "mkdir-ran"
+            stub = base / "bin" / "mkdir"
+            stub.parent.mkdir()
+            _ = stub.write_text(f"#!/bin/sh\n: >'{marker}'\n")
+            stub.chmod(0o755)
+            extra = {"SENSITIVE": "true", "PATH": f"{stub.parent}:{os.environ['PATH']}"}
+            done, summary = run_gate(base, "Gate exit=0 stages=2", extra)
+            self.assertEqual((done.returncode, done.stdout, summary), (1, "", ""))
+            self.assertFalse(marker.exists())
 
 
 if __name__ == "__main__":
