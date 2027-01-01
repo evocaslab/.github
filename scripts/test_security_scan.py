@@ -196,6 +196,36 @@ class MainTest(unittest.TestCase):
                     sarif = json.loads((out / f"{tool}.sarif").read_text())
                     self.assertEqual(sarif["runs"][0]["automationDetails"], {"id": f"security/{tool}/"})
 
+    def test_main_scans_without_an_allowlist_that_is_not_valid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+            expired = '[[IgnoredVulns]]\nid = "GHSA-x"\nreason = "r"\nignoreUntil = 2020-01-01\n'
+            (repo / scan.ALLOW_FILE).write_text(expired)
+            configs: list[str] = []
+
+            def fake_run(_tool: str, _binary: Path, target: Path, config: Path) -> scan.Sarif | None:
+                if target != repo:
+                    return {"runs": [{"results": [{"ruleId": "x"}]}]}
+                configs.append(config.name)
+                return None
+
+            stdout = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["security_scan.py", "--out", str(base / "out")]),
+                mock.patch.object(scan.Path, "cwd", return_value=repo),
+                mock.patch.object(scan, "write_samples"),
+                mock.patch.object(scan, "install", side_effect=lambda tool, _pin, work: work / tool),
+                mock.patch.object(scan, "run_scanner", side_effect=fake_run),
+                contextlib.redirect_stdout(stdout),
+            ):
+                code = scan.main()
+
+            self.assertEqual(code, 1)
+            self.assertIn("not checked  allowlist    osv-scanner.toml: ", stdout.getvalue())
+            self.assertEqual(configs, ["empty.toml"] * len(scan.TOOLS))
+
     def test_main_handles_tool_errors_and_continues_remaining_tools(self) -> None:
         for error, error_name in ((OSError("secret detail"), "OSError"), (tarfile.TarError("corrupt"), "TarError")):
             with tempfile.TemporaryDirectory() as tmp:
