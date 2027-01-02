@@ -32,7 +32,8 @@ together as small tools and apps: checks without a model, documents from specs, 
 ### Checkers
 
 - **[public-ready](https://github.com/evocaslab/public-ready)**: Checks whether a repo is ready to go public (licence, runners, e-mails, private names and more). [Docs](https://docs.evocaslab.com/public-ready/).
-- **[needs](https://github.com/evocaslab/needs)**: Checks a machine against a repo's needs.yaml, lints it, renders its README table and compares CI.
+- **[needs](https://github.com/evocaslab/needs)**: Checks a machine against a repo's needs.yaml, lints it, renders its README table and compares CI. [Docs](https://docs.evocaslab.com/needs/).
+- **[docker-checks](https://github.com/evocaslab/docker-checks)**: Checks Dockerfiles: runtime and build rules, docker build --check and hadolint in one report.
 - **[pre-commit-just](https://github.com/evocaslab/pre-commit-just)**: A pre-commit and prek hook that formats justfiles and \*.just modules with just --fmt.
 - **[svgward](https://github.com/evocaslab/svgward)**: Checks and sanitises SVG files against an allowlist, so uploaded or embedded images cannot run scripts.
 
@@ -46,18 +47,25 @@ together as small tools and apps: checks without a model, documents from specs, 
 
 ### Other
 
-- **[docker-checks](https://github.com/evocaslab/docker-checks)**: Checks Dockerfiles: runtime and build rules, docker build --check and hadolint in one report.
+- **[entrymerge](https://github.com/evocaslab/entrymerge)**: Git merge drivers that merge YAML lists entry by entry and keep generated files out of conflicts. [Docs](https://docs.evocaslab.com/entrymerge/).
 - **[extension-kit](https://github.com/evocaslab/extension-kit)**: Shared TypeScript packages for browser extensions: app shell, theme, i18n, Nextcloud [Docs](https://docs.evocaslab.com/extension-kit/).
 - **[extension-store](https://github.com/evocaslab/extension-store)**: Signed release format and store for self-hosted browser extensions.
+- **[gate-integrity](https://github.com/evocaslab/gate-integrity)**: Flag a diff that weakens a repo's gate: removed or later hooks, skipped tests, fewer assertions. [Docs](https://docs.evocaslab.com/gate-integrity/).
+- **[growstop](https://github.com/evocaslab/growstop)**: Refuses new logic in scripts that should be split or ported [Docs](https://docs.evocaslab.com/growstop/).
+- **[Komirka / Комірка](https://github.com/evocaslab/komirka)** (`komirka`): A calm offline sorting game about where food is really kept.
+- **[mail](https://github.com/evocaslab/mail)**: Rust transactional mail - transports, a circuit breaker with a fallback for security mail, staging guard. [Docs](https://docs.evocaslab.com/mail/).
+- **[pg-lab](https://github.com/evocaslab/pg-lab)**: Five PostgreSQL failures to watch on your own machine, each with its fix.
 - **[routes](https://github.com/evocaslab/routes)**: Named routes for Rust web services: one registry of paths, a builder and a literal-count ratchet. [Docs](https://docs.evocaslab.com/routes/).
+- **[scriptdeps](https://github.com/evocaslab/scriptdeps)**: Which test hooks a change to a repo's Python scripts affects, from their imports and loads. [Docs](https://docs.evocaslab.com/scriptdeps/).
+- **[strayproc](https://github.com/evocaslab/strayproc)**: Runs a command, then names every process it left behind and the test that started it.
 
 ### Latest releases
 
-- 2026-12-26: [extension-kit v0.7.2](https://github.com/evocaslab/extension-kit/releases/tag/v0.7.2)
-- 2026-12-26: [extension-store v0.2.1](https://github.com/evocaslab/extension-store/releases/tag/v0.2.1)
-- 2026-12-25: [tgferry v0.2.60](https://github.com/evocaslab/tgferry/releases/tag/v0.2.60)
-- 2026-12-25: [keel v0.9.0](https://github.com/evocaslab/keel/releases/tag/v0.9.0)
-- 2026-12-24: [atlas v0.2.0](https://github.com/evocaslab/atlas/releases/tag/v0.2.0)
+- 2027-01-02: [scriptdeps v0.1.6](https://github.com/evocaslab/scriptdeps/releases/tag/v0.1.6)
+- 2027-01-01: [tgferry v0.2.66](https://github.com/evocaslab/tgferry/releases/tag/v0.2.66)
+- 2027-01-01: [mail v0.1.2](https://github.com/evocaslab/mail/releases/tag/v0.1.2)
+- 2026-12-31: [brandforge v0.4.0](https://github.com/evocaslab/brandforge/releases/tag/v0.4.0)
+- 2026-12-31: [pg-lab v0.1.0](https://github.com/evocaslab/pg-lab/releases/tag/v0.1.0)
 
 <!-- projects:end -->
 
